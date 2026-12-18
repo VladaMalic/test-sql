@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Test</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="start" class="screen center">
+  <form id="startForm" class="card" autocomplete="off">
+    <h1 id="startTitle">Test</h1>
+    <p id="resumeNote" class="note" hidden></p>
+    <label>Nume și prenume <input id="name" required maxlength="80"></label>
+    <label>Clasa <input id="klass" required maxlength="20"></label>
+    <label>Codul testului <input id="code" class="code" required maxlength="40" autocapitalize="characters" spellcheck="false"></label>
+    <ul class="rules">
+      <li>Testul se deschide pe tot ecranul și rămâne așa până la final.</li>
+      <li>Dacă ieși din pagină, testul se blochează și doar profesorul îl poate debloca.</li>
+      <li>Timpul curge și cât testul este blocat.</li>
+    </ul>
+    <button class="primary big" id="startBtn">Începe testul</button>
+    <p id="startError" class="error" role="alert"></p>
+  </form>
+</main>
+
+<main id="exam" class="screen" hidden>
+  <header class="bar">
+    <strong id="who"></strong>
+    <span id="progress"></span>
+    <span id="timer" class="timer"></span>
+  </header>
+  <div class="layout">
+    <section id="question" class="question" aria-live="polite"></section>
+    <nav class="side">
+      <div id="grid" class="grid"></div>
+      <button id="finishBtn" class="primary">Încheie testul</button>
+    </nav>
+  </div>
+  <footer class="foot">
+    <button id="prevBtn">Înapoi</button>
+    <button id="markBtn">Marchează</button>
+    <button id="nextBtn" class="primary">Înainte</button>
+  </footer>
+</main>
+
+<div id="confirm" class="overlay" hidden>
+  <div class="card">
+    <h2>Închei testul?</h2>
+    <p id="confirmText"></p>
+    <div class="row">
+      <button id="confirmNo">Mă întorc la test</button>
+      <button id="confirmYes" class="primary">Da, închei</button>
+    </div>
+  </div>
+</div>
+
+<div id="lock" class="overlay locked" hidden>
+  <form id="lockForm" class="card" autocomplete="off">
+    <h2>Test blocat</h2>
+    <p id="lockText"></p>
+    <label>Codul profesorului <input id="unlock" type="password" class="code" autocomplete="new-password"></label>
+    <button class="primary">Deblochează</button>
+    <p id="lockError" class="error" role="alert"></p>
+  </form>
+</div>
+
+<main id="result" class="screen center" hidden>
+  <div class="card wide">
+    <h1>Test încheiat</h1>
+    <p id="resWho"></p>
+    <p id="resScore" class="score"></p>
+    <p id="resInfo"></p>
+    <p id="resSend" class="note"></p>
+    <button id="resendBtn" hidden>Trimite din nou</button>
+    <div id="review"></div>
+    <form id="againForm" class="again" autocomplete="off">
+      <label>Alt elev pe acest calculator? Codul profesorului
+        <input id="againCode" type="password" class="code" autocomplete="new-password"></label>
+      <button>Test nou</button>
+      <p id="againError" class="error" role="alert"></p>
+    </form>
+  </div>
+</main>
+
+<script src="crypto.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
