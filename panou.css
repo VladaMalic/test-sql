@@ -1,0 +1,56 @@
+.top { position: sticky; top: 0; z-index: 5; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 10px 24px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.top h1 { font-size: 20px; margin: 0; }
+.top nav { display: flex; gap: 6px; }
+.top nav button { border-color: transparent; }
+.top nav button[aria-current=page] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+#msg { margin-left: auto; font-size: 15px; color: var(--good); }
+#msg.bad, .bad { color: var(--bad); }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 24px; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; margin-bottom: 20px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.head h2 { margin: 0; }
+.soft, label small, small { color: var(--soft); font-size: 14px; font-weight: 400; }
+label small { display: block; }
+.row.left { justify-content: flex-start; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 14px; font-weight: 600; background: var(--bg); color: var(--soft); }
+.badge.activa, .badge.lucru { background: #dcf2e3; color: var(--good); }
+.badge.asteptare, .badge.asteapta { background: #fff1cc; color: #7a5500; }
+.badge.blocat { background: #fbdedb; color: var(--bad); }
+.session { display: flex; gap: 18px; align-items: center; width: 100%; text-align: left; background: var(--paper); padding: 16px 20px; margin-bottom: 10px; border-radius: 10px; }
+.session .grow, .grow { flex: 1; min-width: 0; }
+.session strong { display: block; }
+.session .code { font-family: Consolas, monospace; font-size: 20px; letter-spacing: .08em; }
+.invite { display: flex; gap: 28px; flex-wrap: wrap; padding: 16px; border-radius: 8px; background: var(--accent-soft); }
+.invite small { display: block; }
+.invite .grow { min-width: 280px; }
+.bigcode { font: 700 28px/1.3 Consolas, monospace; letter-spacing: .1em; user-select: all; }
+.copy { display: flex; gap: 8px; margin-top: 4px; }
+.copy button { white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.grid-table { width: 100%; }
+.grid-table th, .grid-table td { border: 0; border-bottom: 1px solid var(--line); padding: 8px 10px; vertical-align: middle; white-space: nowrap; }
+.grid-table button { padding: 4px 10px; font-size: 14px; margin-right: 6px; }
+.grid-table tr.alert td { background: #fdf0ef; }
+.q { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); align-items: start; }
+.q:first-child { border-top: 0; }
+.q p { margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.q .acts { display: flex; gap: 6px; }
+.q .acts button { padding: 5px 10px; font-size: 14px; }
+.filters { justify-content: flex-start; margin-bottom: 14px; }
+.filters > * { flex: 1; width: auto; min-width: 220px; margin: 0; }
+textarea, select { font: inherit; width: 100%; padding: 10px 12px; border: 1px solid #8b9aa6; border-radius: 6px; background: #fff; margin-top: 4px; font-weight: 400; }
+textarea.mono { font-family: Consolas, monospace; font-size: 15px; }
+.card.form { width: min(820px, 100%); max-height: 92vh; overflow: auto; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 18px; }
+.full { grid-column: 1 / -1; }
+.pair { display: flex; gap: 8px; max-width: 320px; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px 12px; margin: 14px 0; }
+legend { font-weight: 600; padding: 0 6px; }
+legend button.link { font-size: 14px; padding: 0 4px; }
+#lessonBoxes, .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2px 16px; }
+#poolInfo { margin: 8px 0 0; }
+label.check { display: flex; gap: 9px; align-items: center; font-weight: 400; margin: 4px 0; }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; flex: none; margin: 0; }
+.lab { margin: 12px 0 4px; font-weight: 600; }
+.option { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.option textarea { margin: 0; }

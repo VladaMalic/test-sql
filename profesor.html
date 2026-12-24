@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panoul profesorului</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="panou.css">
+</head>
+<body>
+
+<main id="login" class="center" hidden>
+  <form id="loginForm" class="card">
+    <h1>Panoul profesorului</h1>
+    <label>Codul profesorului <input id="loginCode" type="password" class="code" required autocomplete="current-password"></label>
+    <button class="primary big" id="loginBtn">Intră</button>
+    <p id="loginError" class="error" role="alert"></p>
+  </form>
+</main>
+
+<div id="panel" hidden>
+  <header class="top">
+    <h1>Teste</h1>
+    <nav>
+      <button data-tab="sessions">Sesiuni</button>
+      <button data-tab="questions">Întrebări</button>
+      <button data-tab="account">Setări</button>
+    </nav>
+    <span id="msg" role="status"></span>
+    <button id="logout">Ieși</button>
+  </header>
+
+  <div class="wrap" id="tab-sessions">
+    <div class="head"><h2>Sesiuni</h2><button id="newSession" class="primary">Sesiune nouă</button></div>
+    <div id="sessionList"></div>
+  </div>
+
+  <div class="wrap" id="tab-session" hidden>
+    <button id="back" class="link">← Toate sesiunile</button>
+    <section class="panel">
+      <div class="head">
+        <div><h2 id="sTitle"></h2><span id="sStatus" class="badge"></span> <span id="sTime"></span></div>
+        <div class="row" id="sActions"></div>
+      </div>
+      <div class="invite">
+        <div><small>Codul testului</small><strong id="sCode" class="bigcode"></strong></div>
+        <div class="grow"><small>Link de invitație</small><div class="copy"><input id="sLink" readonly><button id="copyLink">Copiază linkul</button></div>
+          <small id="linkNote" class="bad"></small></div>
+        <div><small>Cod de deblocare (doar pentru tine)</small><strong id="sPin" class="bigcode"></strong></div>
+      </div>
+      <p id="sInfo" class="soft"></p>
+    </section>
+    <section class="panel">
+      <div class="head"><h2 id="pTitle">Elevi</h2><button id="csv">Descarcă rezultatele (Excel)</button></div>
+      <div class="scroll"><table id="pupils" class="grid-table"></table></div>
+      <p id="pEmpty" class="soft">Încă nu s-a înscris nimeni. Trimite elevilor linkul de invitație.</p>
+    </section>
+  </div>
+
+  <div class="wrap" id="tab-questions" hidden>
+    <div class="head"><h2 id="qTitle">Întrebări</h2><button id="addQ" class="primary">Adaugă întrebare</button></div>
+    <div class="row filters">
+      <select id="fLesson" aria-label="Lecția"></select>
+      <input id="fText" type="search" placeholder="Caută în întrebări" aria-label="Caută în întrebări">
+    </div>
+    <section class="panel" id="qList"></section>
+  </div>
+
+  <div class="wrap" id="tab-account" hidden>
+    <section class="panel">
+      <h2>Codul profesorului</h2>
+      <form id="codeForm">
+        <label>Cod nou <input id="newCode" type="password" minlength="8" required autocomplete="new-password"></label>
+        <label>Scrie-l din nou <input id="newCode2" type="password" minlength="8" required autocomplete="new-password"></label>
+        <button class="primary">Schimbă codul</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Fișierul cu întrebări</h2>
+      <p class="soft">La import, întrebările care există deja se actualizează, iar cele noi se adaugă. Nimic nu se șterge.</p>
+      <div class="row left"><button id="importBtn">Importă intrebari.json</button><button id="exportBtn">Descarcă toate întrebările</button></div>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </section>
+  </div>
+</div>
+
+<div id="sessionBox" class="overlay" hidden>
+  <form class="card form" id="sessionForm">
+    <h2 id="sfTitle">Sesiune nouă</h2>
+    <label>Titlu <input name="title" required maxlength="120"></label>
+    <fieldset>
+      <legend>Lecții incluse <button type="button" class="link" id="allLessons">Toate</button> <button type="button" class="link" id="noLessons">Niciuna</button></legend>
+      <div id="lessonBoxes"></div>
+      <p id="poolInfo" class="soft"></p>
+    </fieldset>
+    <div class="fields">
+      <label>Întrebări pentru un elev <input name="count" type="number" min="1" max="300" required></label>
+      <label>Timp de lucru (minute) <input name="minutes" type="number" min="1" max="600" required></label>
+      <label>De câte ori poate da testul <input name="attempts" type="number" min="0" max="100" required><small>0 = de câte ori vrea</small></label>
+      <label>Ieșiri până la încheiere <input name="maxExits" type="number" min="0" max="100" required><small>0 = testul doar se blochează</small></label>
+      <label class="full">Cât este activ codul după Start
+        <span class="pair"><input name="activeValue" type="number" min="0" required>
+        <select name="activeUnit"><option value="1">minute</option><option value="60">ore</option><option value="1440">zile</option></select></span>
+        <small>În această perioadă elevii pot începe testul. Cine a început își termină timpul. 0 = până îl oprești tu.</small></label>
+    </div>
+    <fieldset class="checks">
+      <legend>Opțiuni</legend>
+      <label class="check"><input type="checkbox" name="shuffleQ"> Amestecă întrebările</label>
+      <label class="check"><input type="checkbox" name="shuffleO"> Amestecă variantele de răspuns</label>
+      <label class="check"><input type="checkbox" name="balance"> Ia la fel de multe întrebări din fiecare lecție</label>
+      <label class="check"><input type="checkbox" name="lock"> Ecran complet și blocare la ieșire</label>
+      <label class="check"><input type="checkbox" name="showScore"> Arată elevului nota la final</label>
+      <label class="check"><input type="checkbox" name="showAnswers"> Arată elevului răspunsurile corecte la final</label>
+    </fieldset>
+    <label>Lista clasei (opțional) <textarea name="roster" rows="4" placeholder="Popescu Ion&#10;Ionescu Maria"></textarea>
+      <small>Câte un elev pe rând. Dacă o completezi, intră doar elevii de pe listă și nu pot folosi alt nume ca să primească încercări în plus.</small></label>
+    <p id="sfError" class="error" role="alert"></p>
+    <div class="row"><button type="button" id="sfCancel">Renunță</button><button class="primary" id="sfSave">Creează sesiunea</button></div>
+  </form>
+</div>
+
+<div id="editor" class="overlay" hidden>
+  <form class="card form" id="edForm">
+    <h2>Întrebare</h2>
+    <div class="fields">
+      <label>Lecția <input id="eLesson" list="lessonNames" required maxlength="80"><datalist id="lessonNames"></datalist></label>
+      <label>Tipul <select id="eType">
+        <option value="single">Un răspuns corect</option>
+        <option value="multi">Mai multe răspunsuri corecte</option>
+        <option value="drag">Trage și plasează / potrivire</option>
+        <option value="categorize">Grupe (Da / Nu etc.)</option>
+        <option value="text">Răspuns scris</option>
+      </select></label>
+    </div>
+    <label>Textul întrebării <textarea id="ePrompt" rows="3" required></textarea></label>
+    <label id="forDrag">Textul cu spații <textarea id="eTemplate" class="mono" rows="5"></textarea>
+      <small>Scrie răspunsul corect între paranteze duble: [[WHERE]] state = 'UT'</small></label>
+    <label id="forCat">Grupele, separate prin virgulă <input id="eGroups"></label>
+    <div id="forOptions"><p class="lab">Variantele <small>Bifează răspunsul corect.</small></p><div id="eOptions"></div><button type="button" id="addOption">Adaugă variantă</button></div>
+    <label id="forLines"><span id="linesLabel"></span> <textarea id="eLines" class="mono" rows="5"></textarea><small id="linesHelp"></small></label>
+    <label>Cod SQL <textarea id="eCode" class="mono" rows="3"></textarea><small>Opțional.</small></label>
+    <label>Tabel <textarea id="eTables" class="mono" rows="3" placeholder="Type | Color&#10;Sedan | Red"></textarea>
+      <small>Opțional. Coloane separate prin |, primul rând este antetul. Un rând gol începe alt tabel.</small></label>
+    <div class="fields">
+      <label>Imagine <input id="eImage" type="file" accept="image/*"><small id="imgState"></small></label>
+      <label>Puncte <input id="ePoints" type="number" min="0.25" step="any" required></label>
+    </div>
+    <button type="button" id="imgDel" hidden>Scoate imaginea</button>
+    <p id="edError" class="error" role="alert"></p>
+    <div class="row"><button type="button" id="edCancel">Renunță</button><button class="primary">Salvează întrebarea</button></div>
+  </form>
+</div>
+
+<div id="detail" class="overlay" hidden>
+  <div class="card form">
+    <div class="head"><h2 id="dTitle"></h2><button id="dClose">Închide</button></div>
+    <div id="dBody"></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="comun.js"></script>
+<script src="panou.js"></script>
+</body>
+</html>
