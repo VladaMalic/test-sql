@@ -89,3 +89,6 @@ th { background: var(--accent-soft); }
   .bar, .foot { padding: 8px 12px; gap: 10px; }
   .cat { flex-wrap: wrap; } .cat span { flex-basis: 100%; }
 }
+caption { text-align: left; font: 700 16px/1.6 Consolas, monospace; }
+textarea.sql { width: 100%; max-width: 900px; padding: 12px 14px; font: 17px/1.5 Consolas, monospace; border: 1px solid #8b9aa6; border-radius: 6px; background: #fff; color: inherit; resize: vertical; user-select: text; -webkit-user-select: text; }
+.why { margin: 0 0 12px; color: var(--soft); }

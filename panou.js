@@ -1,5 +1,7 @@
 'use strict';
-const TYPES = { single: 'un răspuns', multi: 'mai multe răspunsuri', drag: 'trage și plasează', categorize: 'grupe', text: 'răspuns scris' };
+const TYPES = { single: 'un răspuns', multi: 'mai multe răspunsuri', drag: 'trage și plasează', categorize: 'grupe', text: 'răspuns scris', sql: 'scrie interogarea' };
+const MODE = { test: 'Testare', practice: 'Exersare' }, modeOf = s => s.mode || 'test';
+const minutesText = m => m ? `${m} minute` : 'fără limită de timp';
 const STATUS = { asteptare: 'Neîncepută', activa: 'Activă', expirata: 'Cod expirat', inchisa: 'Închisă' };
 const PUPIL = { asteapta: 'Așteaptă', lucru: 'Lucrează', gata: 'Terminat' };
 let token = sessionStorage.getItem('panou'), sessions = [], lessons = {}, questions = null, current = null, attempts = [], timer, msgTimer;
@@ -55,6 +57,7 @@ async function refresh() {
   const r = await call('state');
   sessions = r.sessions;
   lessons = r.lessons;
+  $('oldServer').hidden = r.v >= 2;
   listSessions();
 }
 function tab(name) {
@@ -77,7 +80,7 @@ document.querySelectorAll('[data-tab]').forEach(b => {
 function listSessions() {
   $('sessionList').replaceChildren(...sessions.map(s => {
     const b = el('button', 'session'), g = el('div', 'grow');
-    g.append(el('strong', '', s.title), el('small', '', `${when(s.createdAt)} · ${s.count} întrebări · ${s.minutes} min · ${s.pupils} înscrieri`));
+    g.append(el('strong', '', s.title), el('small', '', `${MODE[modeOf(s)]} · ${when(s.createdAt)} · ${s.count} întrebări · ${minutesText(s.minutes)} · ${s.pupils} înscrieri`));
     b.append(g, el('span', 'code', s.code), el('span', 'badge ' + s.now, STATUS[s.now]));
     b.onclick = act(() => openSession(s));
     return b;
@@ -88,23 +91,39 @@ function listSessions() {
 
 /* ---------- Formularul sesiunii ---------- */
 const form = $('sessionForm'), F = form.elements;
-const DEFAULTS = { title: 'Test SQL: baze de date', count: 30, minutes: 30, attempts: 1, activeMinutes: 60, maxExits: 3, shuffleQ: true, shuffleO: true, balance: true,
-  lock: true, showScore: true, showAnswers: false, roster: [] };
+const DEFAULTS = { test: { mode: 'test', code: '', title: 'Test SQL: baze de date', count: 30, minutes: 30, attempts: 1, activeMinutes: 60, maxExits: 3, shuffleQ: true, shuffleO: true, balance: true,
+  lock: true, showScore: true, showAnswers: false },
+  practice: { mode: 'practice', code: '', title: 'Exersare SQL', count: 20, minutes: 0, attempts: 0, activeMinutes: 7 * 1440, maxExits: 0, shuffleQ: true, shuffleO: true, balance: true,
+    lock: false, showScore: true, showAnswers: true } };
 let editId = null;
 const checked = () => [...$('lessonBoxes').querySelectorAll('input:checked')].map(i => i.value);
 function poolInfo() {
   const n = checked().reduce((s, l) => s + (lessons[l] || 0), 0);
   $('poolInfo').textContent = `${n} întrebări în lecțiile alese. Fiecare elev primește ${F.count.value || 0}, alese la întâmplare.`;
 }
-function sessionForm(s) {
-  editId = s?.id || null;
-  const d = s || { ...DEFAULTS, roster: sessions[0]?.roster || [] };
+function modeUI() {
+  const p = F.mode.value === 'practice';
+  form.querySelectorAll('[data-test]').forEach(x => { x.hidden = p; });
+  F.minutes.min = p ? 0 : 1;
+  $('minNote').textContent = p ? '0 = fără limită de timp' : 'Același ceas pentru toată clasa, de la Start.';
+  $('activeNote').textContent = p ? 'În această perioadă elevii pot intra și repeta testul.' : 'În această perioadă elevii pot intra. Cine întârzie are doar timpul rămas.';
+}
+function fill(d) {
+  F.mode.value = modeOf(d);
+  F.code.value = d.code;
   ['title', 'count', 'minutes', 'attempts', 'maxExits'].forEach(k => { F[k].value = d[k]; });
   ['shuffleQ', 'shuffleO', 'balance', 'lock', 'showScore', 'showAnswers'].forEach(k => { F[k].checked = d[k]; });
   const m = d.activeMinutes, u = m && m % 1440 === 0 ? 1440 : m && m % 60 === 0 ? 60 : 1;
   F.activeUnit.value = u;
   F.activeValue.value = m / u;
-  F.roster.value = d.roster.join('\n');
+  modeUI();
+}
+// La o sesiune noua, felul ales aduce setarile lui; codul scris ramane.
+form.querySelectorAll('[name=mode]').forEach(x => { x.onchange = () => { if (editId) modeUI(); else fill({ ...DEFAULTS[F.mode.value], code: F.code.value }); poolInfo(); }; });
+function sessionForm(s) {
+  editId = s?.id || null;
+  fill(s || DEFAULTS.test);
+  F.roster.value = (s || sessions[0])?.roster?.join('\n') || '';
   $('lessonBoxes').replaceChildren(...Object.keys(lessons).sort(byName).map(l => {
     const lab = el('label', 'check'), i = el('input');
     i.type = 'checkbox'; i.value = l; i.checked = !s || s.lessons.includes(l);
@@ -126,7 +145,7 @@ $('sfCancel').onclick = () => { $('sessionBox').hidden = true; };
 $('newSession').onclick = () => sessionForm();
 form.onsubmit = async e => {
   e.preventDefault();
-  const data = { lessons: checked(), activeMinutes: F.activeValue.value * F.activeUnit.value, roster: F.roster.value.split('\n') };
+  const data = { lessons: checked(), activeMinutes: F.activeValue.value * F.activeUnit.value, roster: F.roster.value.split('\n'), mode: F.mode.value, code: F.code.value };
   ['title', 'count', 'minutes', 'attempts', 'maxExits'].forEach(k => { data[k] = F[k].value; });
   ['shuffleQ', 'shuffleO', 'balance', 'lock', 'showScore', 'showAnswers'].forEach(k => { data[k] = F[k].checked; });
   $('sfSave').disabled = true;
@@ -166,7 +185,7 @@ async function monitor() {
 async function command(action, data = {}) { await call(action, { id: current.id, ...data }); await monitor(); }
 function drawSession() {
   const s = current, link = new URL('./?s=' + s.code, location.href).href, local = ['localhost', '127.0.0.1'].includes(location.hostname);
-  $('sTitle').textContent = s.title;
+  $('sTitle').textContent = `${s.title} (${MODE[modeOf(s)].toLowerCase()})`;
   $('sStatus').textContent = STATUS[s.now];
   $('sStatus').className = 'badge ' + s.now;
   $('sTime').textContent = s.now === 'activa' ? s.closesAt ? `codul este activ până la ${when(s.closesAt)}` : 'activă până o oprești' : '';
@@ -174,7 +193,7 @@ function drawSession() {
   $('sPin').textContent = s.pin;
   $('sLink').value = link;
   $('linkNote').textContent = local ? 'Ai deschis panoul prin localhost, deci linkul merge doar pe acest calculator. Pentru elevi, deschide panoul la adresa din fereastra neagră.' : '';
-  $('sInfo').textContent = [`${s.count} întrebări din ${s.lessons.length} lecții`, `${s.minutes} minute`, s.attempts ? `încercări: ${s.attempts}` : 'încercări nelimitate',
+  $('sInfo').textContent = [`${s.count} întrebări din ${s.lessons.length} lecții`, minutesText(s.minutes), s.attempts ? `încercări: ${s.attempts}` : 'încercări nelimitate',
     `cod activ după Start: ${s.activeMinutes ? span(s.activeMinutes) : 'până îl oprești'}`, s.lock ? 'cu blocare la ieșire' : 'fără blocare',
     s.roster.length ? `${s.roster.length} elevi pe listă` : ''].filter(Boolean).join(' · ');
   const b = [];
@@ -208,7 +227,7 @@ function drawPupils() {
     const tr = el('tr', a.locked ? 'alert' : ''), acts = el('td');
     const state = el('td'), exits = el('td', '', a.exits || '');
     state.append(el('span', 'badge ' + (a.locked ? 'blocat' : a.state), a.locked ? 'Blocat' : PUPIL[a.state]));
-    if (a.state === 'lucru') state.append(` ${fmt(a.left)}`);
+    if (a.state === 'lucru' && a.left != null) state.append(` ${fmt(a.left)}`);
     if (a.reason) state.title = a.reason;
     exits.title = a.log.map(l => `${new Date(l.t).toLocaleTimeString('ro-RO')}: ${l.reason}`).join('\n');
     if (a.locked) acts.append(button('Deblochează', () => command('unlockPupil', { attempt: a.id }), 'primary'));
@@ -228,7 +247,9 @@ function drawPupils() {
 async function detail(a) {
   const r = await call('detail', { attempt: a.id });
   $('dTitle').textContent = `${a.name}, încercarea ${a.nr}`;
-  $('dBody').replaceChildren(...reviewList(r.review));
+  // Profesorul poate da sau lua punctul la raspunsurile scrise, dupa ce elevul a terminat.
+  const mark = (i, full, b) => act(async () => { await call('setMark', { attempt: a.id, i, full }); await detail(a); msg('Nota este corectată.'); monitor(); })({ currentTarget: b });
+  $('dBody').replaceChildren(...reviewList(r.review, r.state === 'gata' ? mark : null));
   $('detail').hidden = false;
 }
 $('dClose').onclick = () => { $('detail').hidden = true; };
@@ -290,7 +311,8 @@ $('fLesson').onchange = $('fText').oninput = filterQuestions;
 const LINES = {
   drag: ['Răspunsuri greșite în plus, câte unul pe rând', 'Opțional. Cele corecte se iau din textul de mai sus.'],
   categorize: ['Afirmațiile, câte una pe rând', 'Grupa, apoi | și textul: Yes | Each column name must be unique.'],
-  text: ['Răspunsurile acceptate, câte unul pe rând', 'Literele mari sau mici nu contează.']
+  text: ['Răspunsurile acceptate, câte unul pe rând', 'Literele mari sau mici nu contează.'],
+  sql: ['Interogarea corectă', 'Este suficientă o variantă. Serverul rulează interogarea elevului pe tabel și compară rezultatul, deci orice formă corectă primește punctul.']
 };
 let editing = null, image = '';
 function optionRow(o = { text: '' }) {
@@ -308,6 +330,9 @@ function typeUI() {
   $('forCat').hidden = t !== 'categorize';
   $('forOptions').hidden = !opts;
   $('forLines').hidden = opts;
+  $('tablesHelp').textContent = t === 'sql' ? 'Primul rând este numele tabelului, al doilea are coloanele, apoi datele, separate prin |. Un rând gol începe alt tabel.'
+    : 'Opțional. Coloane separate prin |, primul rând este antetul. Un rând gol începe alt tabel.';
+  $('eTables').placeholder = t === 'sql' ? 'Pupils\nID | Name | Grade\n1 | Ana | 9\n2 | Dan | 7' : 'Type | Color\nSedan | Red';
   if (!opts) [$('linesLabel').textContent, $('linesHelp').textContent] = LINES[t];
 }
 function imgUI() { $('imgState').textContent = image ? 'Imagine adăugată.' : 'Opțional.'; $('imgDel').hidden = !image; }
@@ -355,6 +380,10 @@ function build() {
       return { group, text: l.slice(k + 1).trim() };
     });
     if (!q.items.length) throw new Error('Scrie cel puțin o afirmație.');
+  } else if (type === 'sql') {
+    q.accepted = [$('eLines').value.trim()];
+    if (!q.accepted[0]) throw new Error('Scrie interogarea corectă.');
+    if (!$('eTables').value.trim()) throw new Error('Scrie tabelul pe care lucrează elevul.');
   } else {
     q.accepted = lines;
     if (!lines.length) throw new Error('Scrie cel puțin un răspuns acceptat.');

@@ -13,9 +13,9 @@
   <form id="startForm" class="card" autocomplete="off">
     <h1 id="startTitle">Test</h1>
     <p id="startInfo" class="note" hidden></p>
-    <label>Codul testului <input id="code" class="code" required maxlength="12" autocapitalize="characters" spellcheck="false"></label>
+    <label>Codul de la profesor <input id="code" class="code" required maxlength="12" autocapitalize="characters" spellcheck="false"></label>
     <label>Nume și prenume <input id="name" required maxlength="80"></label>
-    <label>Clasa <input id="klass" required maxlength="20"></label>
+    <label>Clasa (opțional) <input id="klass" maxlength="20"></label>
     <button class="primary big" id="startBtn">Intră</button>
     <p id="startError" class="error" role="alert"></p>
   </form>
@@ -85,12 +85,13 @@
 
 <main id="result" class="screen center" hidden>
   <div class="card wide">
-    <h1>Test încheiat</h1>
+    <h1 id="resTitle">Test încheiat</h1>
     <p id="resWho"></p>
     <p id="resScore" class="score"></p>
     <p id="resInfo"></p>
     <p class="note">Rezultatul a ajuns la profesor.</p>
     <button id="againBtn">Înapoi la început</button>
+    <p id="againError" class="error" role="alert"></p>
     <div id="review"></div>
   </div>
 </main>

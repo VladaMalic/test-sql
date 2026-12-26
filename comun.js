@@ -31,8 +31,10 @@ async function api(action, data = {}, tries = 4) {
 function renderTables(text) {
   const wrap = el('div', 'tables');
   text.replace(/^\n+|\n+$/g, '').split(/\n[ \t]*\n/).forEach(block => {
-    const t = el('table');
-    block.split('\n').forEach((line, r) => {
+    const t = el('table'), lines = block.split('\n');
+    // Primul rand fara | este numele tabelului.
+    if (lines.length > 1 && !lines[0].includes('|') && lines[1].includes('|')) t.append(el('caption', '', lines.shift().trim()));
+    lines.forEach((line, r) => {
       const tr = el('tr');
       line.split('|').forEach(c => tr.append(el(r ? 'td' : 'th', '', c.trim())));
       t.append(tr);
@@ -54,24 +56,32 @@ function describe(v, a) {
   if (a == null) return none;
   if (v.type === 'single') return (v.options || [])[a] ?? none;
   if (v.type === 'multi') return a.map(i => (v.options || [])[i]).join('\n') || none;
-  if (v.type === 'text') return String(a) || none;
+  if (v.type === 'text' || v.type === 'sql') return String(a).trim() || none;
   if (v.type === 'categorize') return v.items.map((t, i) => `${t} → ${a[i] ?? '?'}`).join('\n');
   let n = 0;
   return v.parts.map(p => p ?? `[${a[n++] ?? '?'}]`).join('');
 }
 function describeKey(v, key) {
   if (v.type === 'text') return key.join(' / ');
+  if (v.type === 'sql') return key[0];
   return describe(v, v.type === 'single' ? key[0] : key);
 }
-function reviewList(review) {
-  return review.map(({ v, a, key, got, max }, i) => {
+// onMark(i, full, element): doar in panou, pentru raspunsurile scrise.
+function reviewList(review, onMark) {
+  return review.map(({ v, a, key, got, max, why }, i) => {
     const d = el('div', 'rev'), full = got === max;
     const head = questionHead(v);
     head[0].prepend(`${i + 1}. `);
     d.append(...head);
     const line = (cls, label, text) => { const p = el('div', cls); p.append(el('strong', '', label), el('pre', 'ans', text)); return p; };
     d.append(line(full ? 'ok' : 'no', `Răspunsul dat (${got} din ${max} p)`, describe(v, a)));
-    if (!full) d.append(line('ok', 'Răspunsul corect', describeKey(v, key)));
+    if (!full && why) d.append(el('p', 'why', why));
+    if (!full) d.append(line('ok', v.type === 'sql' ? 'O variantă corectă' : 'Răspunsul corect', describeKey(v, key)));
+    if (onMark && (v.type === 'sql' || v.type === 'text')) {
+      const b = el('button', '', full ? 'Anulează punctul' : 'Acordă punctul');
+      b.onclick = () => onMark(i, !full, b);
+      d.append(b);
+    }
     return d;
   });
 }

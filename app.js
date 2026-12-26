@@ -2,6 +2,7 @@
 const STORE = 'test-activ';
 let st = null;       // ce se pastreaza in browser: incercarea, raspunsurile, iesirile netrimise
 let info, questions; // de la server
+let ready = false, startsAt = 0; // testare: elevul a apasat „Sunt gata”, testul porneste singur
 let armed = false, done = false, endsAt = 0, tick, saveAt = 0, saving = null, pollTimer;
 
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(st)); } catch { /* fara stocare: raman copiile de pe server */ } };
@@ -9,6 +10,9 @@ const load = () => { try { return JSON.parse(localStorage.getItem(STORE)); } cat
 const forget = () => { st = null; try { localStorage.removeItem(STORE); } catch { /* nimic */ } };
 const show = id => ['start', 'lobby', 'exam', 'result'].forEach(s => { $(s).hidden = s !== id; });
 const running = () => !!questions && !done;
+const practice = () => info?.mode === 'practice';
+const minutesText = m => m ? `${m} minute` : 'fără limită de timp';
+const who = () => [st.name, st.klass].filter(Boolean).join(', ');
 
 /* ---------- Intrarea ---------- */
 async function init() {
@@ -34,31 +38,40 @@ async function showInfo() {
     const i = await api('info', { code: $('code').value });
     $('startTitle').textContent = document.title = i.title;
     $('startInfo').hidden = false;
-    $('startInfo').textContent = `${i.count} întrebări, ${i.minutes} minute. ` + (i.status === 'inchisa' || i.status === 'expirata'
+    $('startInfo').textContent = `${i.mode === 'practice' ? 'Exersare: ' : ''}${i.count} întrebări, ${minutesText(i.minutes)}. ` + (i.status === 'inchisa' || i.status === 'expirata'
       ? 'Codul nu mai este activ.' : i.attempts ? `Încercări: ${i.attempts}.` : 'Încercări nelimitate.');
   } catch (e) { $('startError').textContent = e.message; }
+}
+async function join(code, name, klass) {
+  const r = await api('join', { code, name, klass });
+  st = { attempt: r.attempt, sid: r.info.id, mode: r.info.mode, code: r.info.code, name: r.name, klass: r.klass, nr: r.nr, phase: r.resume ? 'lucru' : 'asteapta',
+    answers: [], marked: {}, cur: 0, events: [], n: 0 };
+  save();
+  await openLobby();
 }
 $('startForm').onsubmit = async e => {
   e.preventDefault();
   $('startError').textContent = '';
   $('startBtn').disabled = true;
   try {
-    const r = await api('join', { code: $('code').value, name: $('name').value, klass: $('klass').value });
-    st = { attempt: r.attempt, code: r.info.code, name: r.name, klass: r.klass, nr: r.nr, phase: 'asteapta', answers: [], marked: {}, cur: 0, events: [], n: 0 };
-    save();
-    await openLobby();
+    await join($('code').value, $('name').value, $('klass').value);
   } catch (err) { $('startError').textContent = err.message; }
   finally { $('startBtn').disabled = false; }
 };
 
 /* ---------- Asteptarea startului ---------- */
+const setInfo = i => { info = i; startsAt = Date.now() + (i.startsIn || 0); };
 async function openLobby() {
-  info = await api('info', { code: st.code });
+  setInfo(await api('info', { id: st.sid, code: st.code }));
+  ready = false;
   show('lobby');
   $('lobbyTitle').textContent = document.title = info.title;
-  $('lobbyWho').textContent = `${st.name}, ${st.klass}` + (st.nr > 1 ? `, încercarea ${st.nr}` : '');
+  $('lobbyWho').textContent = who() + (st.nr > 1 ? `, încercarea ${st.nr}` : '');
   $('leaveBtn').hidden = st.phase === 'lucru';
-  const rules = [`Ai ${info.minutes} minute pentru ${info.count} întrebări. Răspunsurile se salvează singure.`];
+  const rules = [info.minutes ? `Ai ${info.minutes} minute pentru ${info.count} întrebări. Răspunsurile se salvează singure.`
+    : `Ai ${info.count} întrebări, fără limită de timp. Răspunsurile se salvează singure.`];
+  if (practice()) rules.push('Poți ieși din pagină și continua mai târziu, cu același nume și același cod.', 'Poți face testul de câte ori vrei. De fiecare dată primești alte întrebări.');
+  else if (st.nr === 1) rules.push('Testul începe la toți în același timp, când profesorul apasă Start.');
   if (info.lock) rules.push('Testul se deschide pe tot ecranul. Dacă ieși din pagină, se blochează și doar profesorul îl poate debloca.', 'Timpul curge și cât testul este blocat.');
   if (info.lock && info.maxExits) rules.push(`La ieșirea ${info.maxExits} testul se încheie singur.`);
   $('lobbyRules').replaceChildren(...rules.map(t => el('li', '', t)));
@@ -66,26 +79,40 @@ async function openLobby() {
 }
 function lobbyState() {
   clearTimeout(pollTimer);
-  const s = info.status, again = st.phase === 'lucru';
-  $('beginBtn').disabled = !again && s !== 'activa';
-  $('beginBtn').textContent = again ? 'Continuă testul' : 'Începe testul';
-  $('lobbyState').textContent = again ? 'Ai un test început. Timpul curge.' : s === 'asteptare' ? 'Ești înscris. Așteaptă ca profesorul să pornească testul.'
-    : s === 'activa' ? 'Testul a pornit. Poți începe.' : 'Codul nu mai este activ. Cheamă profesorul.';
-  if (!again && (s === 'asteptare' || s === 'activa')) pollTimer = setTimeout(async () => {
-    try { info = await api('info', { code: st.code }, 1); $('lobbyError').textContent = ''; }
+  const s = info.status, again = st.phase === 'lucru', left = startsAt - Date.now(), test = !practice(), open = s === 'activa';
+  const soon = open && left > 0; // numaratoarea de dupa Start
+  $('beginBtn').disabled = !again && (ready || !(open || test && s === 'asteptare'));
+  $('beginBtn').textContent = again ? 'Continuă testul' : ready ? 'Ești gata' : test && (soon || !open) ? 'Sunt gata' : 'Începe testul';
+  $('lobbyState').textContent = again ? 'Ai un test început.' + (info.minutes ? ' Timpul curge.' : '')
+    : soon ? `Testul începe în ${Math.ceil(left / 1000)} secunde.` + (ready ? '' : ' Apasă „Sunt gata”.')
+    : s === 'asteptare' ? (!test ? 'Ești înscris. Așteaptă ca profesorul să pornească sesiunea.'
+      : ready ? 'Ești gata. Testul începe singur când profesorul apasă Start. Rămâi pe această pagină.' : 'Ești înscris. Apasă „Sunt gata” și așteaptă profesorul.')
+    : open ? (ready ? 'Testul începe…' : 'Poți începe.') : 'Codul nu mai este activ. Cheamă profesorul.';
+  if (again || !(s === 'asteptare' || open)) return;
+  if (soon) { pollTimer = setTimeout(lobbyState, 250); return; }
+  if (open && ready) { pollTimer = setTimeout(begin, Math.random() * 1500); return; } // nu intreaba toti in aceeasi secunda
+  pollTimer = setTimeout(async () => {
+    try { setInfo(await api('info', { id: st.sid, code: st.code }, 1)); $('lobbyError').textContent = ''; }
     catch (e) { $('lobbyError').textContent = e.message; }
     if (!$('lobby').hidden) lobbyState();
-  }, (s === 'activa' ? 15000 : 5000) + Math.random() * 2000);
+  }, (open ? 15000 : 4000) + Math.random() * 1500);
 }
-$('leaveBtn').onclick = () => { clearTimeout(pollTimer); forget(); show('start'); showInfo(); };
+$('leaveBtn').onclick = () => { clearTimeout(pollTimer); ready = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); forget(); show('start'); showInfo(); };
 
 $('beginBtn').onclick = async () => {
   $('lobbyError').textContent = '';
   $('beginBtn').disabled = true;
+  clearTimeout(pollTimer);
   if (info.lock) {
     try { await goFullscreen(); }
     catch { $('lobbyError').textContent = 'Testul are nevoie de ecran complet. Permite-l și apasă din nou.'; lobbyState(); return; }
   }
+  if (st.phase !== 'lucru' && (info.status !== 'activa' || startsAt > Date.now())) { ready = true; lobbyState(); return; }
+  await begin();
+};
+async function begin() {
+  ready = false;
+  $('beginBtn').disabled = true;
   try {
     const r = await api('begin', { attempt: st.attempt });
     if (r.result) return showResult(r.result);
@@ -99,11 +126,14 @@ $('beginBtn').onclick = async () => {
     st.locked = r.locked;
     st.exits = r.exits;
     st.n = Math.max(st.n, r.lastEvent);
-    endsAt = Date.now() + r.left;
-    saveAt = Date.now() + 30000;
+    endsAt = r.left == null ? Infinity : Date.now() + r.left;
+    // Prima salvare noteaza pe server ca elevul a inceput; la testare toti incep odata, deci se imprastie.
+    saveAt = Date.now() + (again ? 30000 : 1000 + Math.random() * 9000);
+    document.body.classList.toggle('noselect', !practice());
     save();
     show('exam');
-    $('who').textContent = `${st.name}, ${st.klass}`;
+    $('who').textContent = who();
+    $('timer').hidden = endsAt === Infinity;
     render();
     tick = setInterval(onTick, 500);
     onTick();
@@ -114,9 +144,9 @@ $('beginBtn').onclick = async () => {
     $('lobbyError').textContent = e.message;
     if (e.code === 'sters') { forget(); show('start'); $('startError').textContent = e.message; }
     else lobbyState();
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (e.code !== 'asteapta' && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
-};
+}
 
 /* ---------- Salvarea ---------- */
 // Raspunsurile pleaca grupat (la 12-20 s), iesirile din pagina imediat.
@@ -132,7 +162,7 @@ function sync() {
       st.events = st.events.filter(e => !sent.includes(e));
       save();
       if (r.result) return showResult(r.result);
-      endsAt = Date.now() + r.left;
+      endsAt = r.left == null ? Infinity : Date.now() + r.left;
       st.exits = r.exits;
       if (st.locked && !r.locked && !st.events.length) unlocked();
     } catch (e) {
@@ -145,7 +175,7 @@ function sync() {
 }
 function onTick() {
   const left = endsAt - Date.now();
-  $('timer').textContent = fmt(left);
+  if (left < Infinity) $('timer').textContent = fmt(left);
   $('timer').classList.toggle('low', left < 5 * 60000);
   if (done) return;
   if (left <= 0) return finish();
@@ -228,12 +258,16 @@ $('lockForm').onsubmit = async e => {
   render();
   arm();
 };
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) violation('a ieșit din ecranul complet'); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) violation('a schimbat fila sau a minimizat fereastra'); });
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) return;
+  violation('a ieșit din ecranul complet');
+  if (ready && info.lock && !$('lobby').hidden) { ready = false; $('lobbyError').textContent = 'Ai ieșit din ecranul complet. Apasă din nou butonul.'; lobbyState(); }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; violation('a schimbat fila sau a minimizat fereastra'); if (running() && practice()) sync(); });
 window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) violation('a trecut în altă fereastră'); }, 150));
-window.addEventListener('beforeunload', e => { if (running()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (running() && !practice()) { e.preventDefault(); e.returnValue = ''; } });
 ['contextmenu', 'copy', 'cut', 'paste', 'dragover', 'drop'].forEach(t =>
-  document.addEventListener(t, e => { if (running()) e.preventDefault(); }));
+  document.addEventListener(t, e => { if (running() && !practice()) e.preventDefault(); }));
 document.addEventListener('keydown', e => {
   if (!running() || !info.lock) return;
   const altGr = e.getModifierState('AltGraph'); // diacritice
@@ -242,7 +276,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- Intrebarea curenta ---------- */
 const HINT = {
-  single: 'Alege un singur răspuns.', multi: 'Alege toate răspunsurile corecte.', text: 'Scrie răspunsul.',
+  single: 'Alege un singur răspuns.', multi: 'Alege toate răspunsurile corecte.', text: 'Scrie răspunsul.', sql: 'Scrie interogarea SQL.',
   categorize: 'Alege grupa potrivită pentru fiecare rând.',
   drag: 'Trage fiecare răspuns în locul potrivit sau apasă pe răspuns, apoi pe loc. Un răspuns poate fi folosit de mai multe ori.'
 };
@@ -250,7 +284,7 @@ function answered(v, a) {
   if (a == null) return false;
   if (v.type === 'single') return true;
   if (v.type === 'multi') return a.length > 0;
-  if (v.type === 'text') return a.trim() !== '';
+  if (v.type === 'text' || v.type === 'sql') return a.trim() !== '';
   const n = v.type === 'categorize' ? v.items.length : v.parts.filter(p => p == null).length;
   return Array.from({ length: n }).every((_, i) => a[i] != null);
 }
@@ -258,7 +292,7 @@ function setAnswer(a) { st.answers[st.cur] = a; changed(); renderGrid(); }
 function render() {
   const v = questions[st.cur], box = $('question');
   box.replaceChildren(el('p', 'qnum', `Întrebarea ${st.cur + 1} din ${questions.length}`), ...questionHead(v), el('p', 'hint', HINT[v.type]));
-  ({ single: choice, multi: choice, categorize, drag, text: textInput })[v.type](box, v);
+  ({ single: choice, multi: choice, categorize, drag, text: textInput, sql: sqlInput })[v.type](box, v);
   box.scrollTop = 0;
   $('prevBtn').disabled = st.cur === 0;
   $('nextBtn').disabled = st.cur === questions.length - 1;
@@ -372,6 +406,17 @@ function textInput(box) {
   i.oninput = () => setAnswer(i.value);
   box.append(i);
 }
+function sqlInput(box) {
+  const t = el('textarea', 'sql');
+  t.rows = 6;
+  t.maxLength = 3000;
+  t.value = st.answers[st.cur] || '';
+  t.setAttribute('aria-label', 'Interogarea ta');
+  t.spellcheck = false;
+  ['autocomplete', 'autocorrect', 'autocapitalize'].forEach(k => t.setAttribute(k, 'off'));
+  t.oninput = () => setAnswer(t.value);
+  box.append(t);
+}
 $('prevBtn').onclick = () => go(st.cur - 1);
 $('nextBtn').onclick = () => go(st.cur + 1);
 $('markBtn').onclick = () => { st.marked[st.cur] = !st.marked[st.cur]; save(); render(); };
@@ -412,12 +457,24 @@ function showResult(r) {
   $('exam').inert = false;
   show('result');
   document.title = r.title;
-  $('resWho').textContent = `${r.name}, ${r.klass}` + (r.nr > 1 ? `, încercarea ${r.nr}` : '');
+  $('resTitle').textContent = st.mode === 'practice' ? 'Exersare încheiată' : 'Test încheiat';
+  $('againBtn').textContent = st.mode === 'practice' ? 'Mai fac o dată' : 'Înapoi la început';
+  $('againError').textContent = '';
+  $('resWho').textContent = [r.name, r.klass].filter(Boolean).join(', ') + (r.nr > 1 ? `, încercarea ${r.nr}` : '');
   $('resScore').textContent = r.percent != null ? `${r.percent}%` : '';
   $('resInfo').textContent = [r.percent != null && `${r.score} din ${r.max} puncte`, r.reason, r.exits && `ieșiri din pagină: ${r.exits}`,
     `durată: ${fmt(r.time)}`].filter(Boolean).join(' · ');
   $('review').replaceChildren(...reviewList(r.review || []));
 }
-$('againBtn').onclick = () => { const c = st.code; forget(); location.href = '?s=' + c; };
+$('againBtn').onclick = async () => {
+  const { code, name, klass, mode } = st;
+  if (mode !== 'practice') { forget(); location.href = '?s=' + code; return; }
+  $('againBtn').disabled = true;
+  try {
+    questions = null; done = false; saving = null;
+    await join(code, name, klass);
+  } catch (e) { done = true; $('againError').textContent = e.message; }
+  finally { $('againBtn').disabled = false; }
+};
 
 init();

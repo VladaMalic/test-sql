@@ -31,6 +31,8 @@
     <button id="logout">Ieși</button>
   </header>
 
+  <p id="oldServer" class="wrap bad" hidden>Serverul Google are încă versiunea veche. Pune noul Cod.gs în Apps Script și publică o versiune nouă (Deploy &gt; Manage deployments).</p>
+
   <div class="wrap" id="tab-sessions">
     <div class="head"><h2>Sesiuni</h2><button id="newSession" class="primary">Sesiune nouă</button></div>
     <div id="sessionList"></div>
@@ -44,7 +46,7 @@
         <div class="row" id="sActions"></div>
       </div>
       <div class="invite">
-        <div><small>Codul testului</small><strong id="sCode" class="bigcode"></strong></div>
+        <div><small>Codul pentru elevi</small><strong id="sCode" class="bigcode"></strong></div>
         <div class="grow"><small>Link de invitație</small><div class="copy"><input id="sLink" readonly><button id="copyLink">Copiază linkul</button></div>
           <small id="linkNote" class="bad"></small></div>
         <div><small>Cod de deblocare (doar pentru tine)</small><strong id="sPin" class="bigcode"></strong></div>
@@ -88,6 +90,14 @@
 <div id="sessionBox" class="overlay" hidden>
   <form class="card form" id="sessionForm">
     <h2 id="sfTitle">Sesiune nouă</h2>
+    <fieldset class="modes">
+      <legend>Felul sesiunii</legend>
+      <label class="check"><input type="radio" name="mode" value="test"> <span>Testare<small>Începe la toți odată, când apeși Start. Pagina se blochează la ieșire.</small></span></label>
+      <label class="check"><input type="radio" name="mode" value="practice"> <span>Exersare acasă<small>Fiecare în ritmul lui, de câte ori vrea. Poate ieși din pagină.</small></span></label>
+    </fieldset>
+    <div class="fields">
+      <label>Codul pentru elevi <input name="code" class="code" maxlength="20" spellcheck="false" autocomplete="off" placeholder="de exemplu CLASA9A"><small>4 până la 12 litere sau cifre. Gol = se face unul la întâmplare.</small></label>
+    </div>
     <label>Titlu <input name="title" required maxlength="120"></label>
     <fieldset>
       <legend>Lecții incluse <button type="button" class="link" id="allLessons">Toate</button> <button type="button" class="link" id="noLessons">Niciuna</button></legend>
@@ -96,20 +106,20 @@
     </fieldset>
     <div class="fields">
       <label>Întrebări pentru un elev <input name="count" type="number" min="1" max="300" required></label>
-      <label>Timp de lucru (minute) <input name="minutes" type="number" min="1" max="600" required></label>
-      <label>De câte ori poate da testul <input name="attempts" type="number" min="0" max="100" required><small>0 = de câte ori vrea</small></label>
-      <label>Ieșiri până la încheiere <input name="maxExits" type="number" min="0" max="100" required><small>0 = testul doar se blochează</small></label>
+      <label>Timp de lucru (minute) <input name="minutes" type="number" min="1" max="600" required><small id="minNote"></small></label>
+      <label data-test>De câte ori poate da testul <input name="attempts" type="number" min="0" max="100" required><small>0 = de câte ori vrea</small></label>
+      <label data-test>Ieșiri până la încheiere <input name="maxExits" type="number" min="0" max="100" required><small>0 = testul doar se blochează</small></label>
       <label class="full">Cât este activ codul după Start
         <span class="pair"><input name="activeValue" type="number" min="0" required>
         <select name="activeUnit"><option value="1">minute</option><option value="60">ore</option><option value="1440">zile</option></select></span>
-        <small>În această perioadă elevii pot începe testul. Cine a început își termină timpul. 0 = până îl oprești tu.</small></label>
+        <small><span id="activeNote"></span> 0 = până îl oprești tu.</small></label>
     </div>
     <fieldset class="checks">
       <legend>Opțiuni</legend>
       <label class="check"><input type="checkbox" name="shuffleQ"> Amestecă întrebările</label>
       <label class="check"><input type="checkbox" name="shuffleO"> Amestecă variantele de răspuns</label>
       <label class="check"><input type="checkbox" name="balance"> Ia la fel de multe întrebări din fiecare lecție</label>
-      <label class="check"><input type="checkbox" name="lock"> Ecran complet și blocare la ieșire</label>
+      <label class="check" data-test><input type="checkbox" name="lock"> Ecran complet și blocare la ieșire</label>
       <label class="check"><input type="checkbox" name="showScore"> Arată elevului nota la final</label>
       <label class="check"><input type="checkbox" name="showAnswers"> Arată elevului răspunsurile corecte la final</label>
     </fieldset>
@@ -131,6 +141,7 @@
         <option value="drag">Trage și plasează / potrivire</option>
         <option value="categorize">Grupe (Da / Nu etc.)</option>
         <option value="text">Răspuns scris</option>
+        <option value="sql">Scrie interogarea</option>
       </select></label>
     </div>
     <label>Textul întrebării <textarea id="ePrompt" rows="3" required></textarea></label>
@@ -141,7 +152,7 @@
     <label id="forLines"><span id="linesLabel"></span> <textarea id="eLines" class="mono" rows="5"></textarea><small id="linesHelp"></small></label>
     <label>Cod SQL <textarea id="eCode" class="mono" rows="3"></textarea><small>Opțional.</small></label>
     <label>Tabel <textarea id="eTables" class="mono" rows="3" placeholder="Type | Color&#10;Sedan | Red"></textarea>
-      <small>Opțional. Coloane separate prin |, primul rând este antetul. Un rând gol începe alt tabel.</small></label>
+      <small id="tablesHelp"></small></label>
     <div class="fields">
       <label>Imagine <input id="eImage" type="file" accept="image/*"><small id="imgState"></small></label>
       <label>Puncte <input id="ePoints" type="number" min="0.25" step="any" required></label>
