@@ -24,6 +24,7 @@
     <h1>Teste</h1>
     <nav>
       <button data-tab="sessions">Sesiuni</button>
+      <button data-tab="homework">Teme</button>
       <button data-tab="questions">Întrebări</button>
       <button data-tab="account">Setări</button>
     </nav>
@@ -38,8 +39,13 @@
     <div id="sessionList"></div>
   </div>
 
+  <div class="wrap" id="tab-homework" hidden>
+    <div class="head"><h2>Teme pentru acasă</h2><button id="newHomework" class="primary">Temă nouă</button></div>
+    <div id="homeworkList"></div>
+  </div>
+
   <div class="wrap" id="tab-session" hidden>
-    <button id="back" class="link">← Toate sesiunile</button>
+    <button id="back" class="link">← Înapoi la listă</button>
     <section class="panel">
       <div class="head">
         <div><h2 id="sTitle"></h2><span id="sStatus" class="badge"></span> <span id="sTime"></span></div>
@@ -90,26 +96,29 @@
 <div id="sessionBox" class="overlay" hidden>
   <form class="card form" id="sessionForm">
     <h2 id="sfTitle">Sesiune nouă</h2>
-    <fieldset class="modes">
+    <fieldset class="modes" id="modes">
       <legend>Felul sesiunii</legend>
       <label class="check"><input type="radio" name="mode" value="test"> <span>Testare<small>Începe la toți odată, când apeși Start. Pagina se blochează la ieșire.</small></span></label>
       <label class="check"><input type="radio" name="mode" value="practice"> <span>Exersare acasă<small>Fiecare în ritmul lui, de câte ori vrea. Poate ieși din pagină.</small></span></label>
+      <label hidden><input type="radio" name="mode" value="homework"></label>
     </fieldset>
     <div class="fields">
       <label>Codul pentru elevi <span class="pair"><input name="code" class="code" maxlength="20" spellcheck="false" autocomplete="off"><button type="button" id="genCode">Alt cod</button></span><small>Se generează singur. Poți scrie și codul tău: 4 până la 12 litere sau cifre.</small></label>
     </div>
     <label>Titlu <input name="title" required maxlength="120"></label>
     <fieldset>
-      <legend>Lecții incluse <button type="button" class="link" id="allLessons">Toate</button> <button type="button" class="link" id="noLessons">Niciuna</button></legend>
+      <legend><span id="lessonsLabel"></span> <button type="button" class="link" id="allLessons">Toate</button> <button type="button" class="link" id="noLessons">Niciuna</button></legend>
       <div id="lessonBoxes"></div>
       <p id="poolInfo" class="soft"></p>
     </fieldset>
     <div class="fields">
-      <label>Întrebări pentru un elev <input name="count" type="number" min="1" max="300" required></label>
+      <label data-only="homework">Începe <input name="opensAt" type="datetime-local"></label>
+      <label data-only="homework">Se termină <input name="endsAt" type="datetime-local"></label>
+      <label><span id="countLabel"></span> <input name="count" type="number" min="1" max="300" required></label>
       <label>Timp de lucru (minute) <input name="minutes" type="number" min="1" max="600" required><small id="minNote"></small></label>
-      <label data-test>De câte ori poate da testul <input name="attempts" type="number" min="0" max="100" required><small>0 = de câte ori vrea</small></label>
-      <label data-test>Ieșiri până la încheiere <input name="maxExits" type="number" min="0" max="100" required><small>0 = testul doar se blochează</small></label>
-      <label class="full">Cât este activ codul după Start
+      <label data-only="test homework">De câte ori poate încerca <input name="attempts" type="number" min="0" max="100" required><small>0 = de câte ori vrea</small></label>
+      <label data-only="test homework">Ieșiri până la încheiere <input name="maxExits" type="number" min="0" max="100" required><small>0 = pagina doar se blochează</small></label>
+      <label class="full" data-only="test practice">Cât este activ codul după Start
         <span class="pair"><input name="activeValue" type="number" min="0" required>
         <select name="activeUnit"><option value="1">minute</option><option value="60">ore</option><option value="1440">zile</option></select></span>
         <small><span id="activeNote"></span> 0 = până îl oprești tu.</small></label>
@@ -119,7 +128,7 @@
       <label class="check"><input type="checkbox" name="shuffleQ"> Amestecă întrebările</label>
       <label class="check"><input type="checkbox" name="shuffleO"> Amestecă variantele de răspuns</label>
       <label class="check"><input type="checkbox" name="balance"> Ia la fel de multe întrebări din fiecare lecție</label>
-      <label class="check" data-test><input type="checkbox" name="lock"> Ecran complet și blocare la ieșire</label>
+      <label class="check" data-only="test homework"><input type="checkbox" name="lock"> Ecran complet și blocare la ieșire</label>
       <label class="check"><input type="checkbox" name="showScore"> Arată elevului nota la final</label>
       <label class="check"><input type="checkbox" name="showAnswers"> Arată elevului răspunsurile corecte la final</label>
     </fieldset>
@@ -142,6 +151,7 @@
         <option value="categorize">Grupe (Da / Nu etc.)</option>
         <option value="text">Răspuns scris</option>
         <option value="sql">Scrie interogarea</option>
+        <option value="task">Problemă cu subîntrebări (pentru teme)</option>
       </select></label>
     </div>
     <label>Textul întrebării <textarea id="ePrompt" rows="3" required></textarea></label>
@@ -149,13 +159,14 @@
       <small>Scrie răspunsul corect între paranteze duble: [[WHERE]] state = 'UT'</small></label>
     <label id="forCat">Grupele, separate prin virgulă <input id="eGroups"></label>
     <div id="forOptions"><p class="lab">Variantele <small>Bifează răspunsul corect.</small></p><div id="eOptions"></div><button type="button" id="addOption">Adaugă variantă</button></div>
+    <div id="forSteps"><p class="lab">Subîntrebările <small>Comenzile SQL se rulează în ordine, pe aceleași tabele.</small></p><div id="eSteps"></div><button type="button" id="addStep">Adaugă subîntrebare</button></div>
     <label id="forLines"><span id="linesLabel"></span> <textarea id="eLines" class="mono" rows="5"></textarea><small id="linesHelp"></small></label>
-    <label>Cod SQL <textarea id="eCode" class="mono" rows="3"></textarea><small>Opțional.</small></label>
+    <label id="forCode">Cod SQL <textarea id="eCode" class="mono" rows="3"></textarea><small>Opțional.</small></label>
     <label>Tabel <textarea id="eTables" class="mono" rows="3" placeholder="Type | Color&#10;Sedan | Red"></textarea>
       <small id="tablesHelp"></small></label>
     <div class="fields">
       <label>Imagine <input id="eImage" type="file" accept="image/*"><small id="imgState"></small></label>
-      <label>Puncte <input id="ePoints" type="number" min="0.25" step="any" required></label>
+      <label id="forPoints">Puncte <input id="ePoints" type="number" min="0.25" step="any" required></label>
     </div>
     <button type="button" id="imgDel" hidden>Scoate imaginea</button>
     <p id="edError" class="error" role="alert"></p>

@@ -34,6 +34,7 @@
 </main>
 
 <main id="exam" class="screen" hidden>
+  <div id="mark" aria-hidden="true"></div>
   <header class="bar">
     <strong id="who"></strong>
     <span id="net" class="net" role="status"></span>
@@ -79,6 +80,7 @@
     <p id="lockText"></p>
     <label id="pinLabel">Codul de deblocare <input id="unlock" type="password" class="code" autocomplete="new-password" maxlength="12"></label>
     <button class="primary" id="lockBtn">Deblochează</button>
+    <button type="button" id="lockEnd" class="link" hidden>Închei încercarea</button>
     <p id="lockError" class="error" role="alert"></p>
   </form>
 </div>
@@ -98,6 +100,7 @@
 
 <script src="config.js"></script>
 <script src="comun.js"></script>
+<script src="sql.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

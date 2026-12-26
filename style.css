@@ -92,3 +92,12 @@ th { background: var(--accent-soft); }
 caption { text-align: left; font: 700 16px/1.6 Consolas, monospace; }
 textarea.sql { width: 100%; max-width: 900px; padding: 12px 14px; font: 17px/1.5 Consolas, monospace; border: 1px solid #8b9aa6; border-radius: 6px; background: #fff; color: inherit; resize: vertical; user-select: text; -webkit-user-select: text; }
 .why { margin: 0 0 12px; color: var(--soft); }
+.step { border-top: 1px solid var(--line); padding: 16px 0; max-width: 900px; }
+.step-q { font-weight: 600; margin: 0 0 10px; white-space: pre-wrap; }
+.sim { margin-top: 10px; min-height: 34px; overflow-x: auto; }
+.sim .soft, .sim-note { margin: 6px 0; color: var(--soft); font-size: 15px; }
+.sim-note { color: #7a5500; }
+.sim th small { display: block; font-weight: 400; font-size: 12px; color: var(--soft); white-space: nowrap; }
+.sim td.null { color: var(--soft); font-style: italic; }
+.sim .scroll { margin-bottom: 10px; }
+#mark { position: fixed; inset: 0; z-index: 1; pointer-events: none; }

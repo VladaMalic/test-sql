@@ -1,10 +1,10 @@
 'use strict';
-const TYPES = { single: 'un răspuns', multi: 'mai multe răspunsuri', drag: 'trage și plasează', categorize: 'grupe', text: 'răspuns scris', sql: 'scrie interogarea' };
-const MODE = { test: 'Testare', practice: 'Exersare' }, modeOf = s => s.mode || 'test';
+const TYPES = { single: 'un răspuns', multi: 'mai multe răspunsuri', drag: 'trage și plasează', categorize: 'grupe', text: 'răspuns scris', sql: 'scrie interogarea', task: 'problemă cu subîntrebări' };
+const MODE = { test: 'Testare', practice: 'Exersare', homework: 'Temă' }, modeOf = s => s.mode || 'test';
 const minutesText = m => m ? `${m} minute` : 'fără limită de timp';
 const STATUS = { asteptare: 'Neîncepută', activa: 'Activă', expirata: 'Cod expirat', inchisa: 'Închisă' };
 const PUPIL = { asteapta: 'Așteaptă', lucru: 'Lucrează', gata: 'Terminat' };
-let token = sessionStorage.getItem('panou'), sessions = [], lessons = {}, questions = null, current = null, attempts = [], timer, msgTimer;
+let token = sessionStorage.getItem('panou'), sessions = [], lessons = {}, tasks = {}, questions = null, current = null, attempts = [], timer, msgTimer;
 
 function msg(text, bad) {
   $('msg').textContent = text;
@@ -57,35 +57,43 @@ async function refresh() {
   const r = await call('state');
   sessions = r.sessions;
   lessons = r.lessons;
-  $('oldServer').hidden = r.v >= 2;
+  tasks = r.tasks || {};
+  $('oldServer').hidden = r.v >= 3;
   listSessions();
 }
+const home = () => current && modeOf(current) === 'homework' ? 'homework' : 'sessions'; // lista din care face parte sesiunea deschisa
 function tab(name) {
   clearTimeout(timer);
   if (name !== 'session') current = null;
-  ['sessions', 'session', 'questions', 'account'].forEach(t => { $('tab-' + t).hidden = t !== name; });
+  ['sessions', 'homework', 'session', 'questions', 'account'].forEach(t => { $('tab-' + t).hidden = t !== name; });
   document.querySelectorAll('[data-tab]').forEach(b => {
-    if (b.dataset.tab === (name === 'session' ? 'sessions' : name)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    if (b.dataset.tab === (name === 'session' ? home() : name)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
 }
 document.querySelectorAll('[data-tab]').forEach(b => {
   b.onclick = act(async () => {
     tab(b.dataset.tab);
-    if (b.dataset.tab === 'sessions') await refresh();
+    if (b.dataset.tab === 'sessions' || b.dataset.tab === 'homework') await refresh();
     if (b.dataset.tab === 'questions') await loadQuestions();
   });
 });
 
 /* ---------- Lista sesiunilor ---------- */
+const status = s => modeOf(s) === 'homework' ? { asteptare: 'Programată', activa: 'Deschisă', expirata: 'Terminată', inchisa: 'Închisă' }[s.now] : STATUS[s.now];
 function listSessions() {
-  $('sessionList').replaceChildren(...sessions.map(s => {
+  const row = s => {
     const b = el('button', 'session'), g = el('div', 'grow');
-    g.append(el('strong', '', s.title), el('small', '', `${MODE[modeOf(s)]} · ${when(s.createdAt)} · ${s.count} întrebări · ${minutesText(s.minutes)} · ${s.pupils} înscrieri`));
-    b.append(g, el('span', 'code', s.code), el('span', 'badge ' + s.now, STATUS[s.now]));
+    g.append(el('strong', '', s.title), el('small', '', `${modeOf(s) === 'homework' ? `${when(s.startedAt)} – ${when(s.closesAt)} · ${s.count} probleme` : `${MODE[modeOf(s)]} · ${when(s.createdAt)} · ${s.count} întrebări`} · ${minutesText(s.minutes)} · ${s.pupils} înscrieri`));
+    b.append(g, el('span', 'code', s.code), el('span', 'badge ' + s.now, status(s)));
     b.onclick = act(() => openSession(s));
     return b;
-  }));
-  if (!sessions.length) $('sessionList').append(el('p', 'panel', Object.keys(lessons).length ? 'Nu ai nicio sesiune. Apasă „Sesiune nouă”.'
+  };
+  const hw = sessions.filter(s => modeOf(s) === 'homework'), other = sessions.filter(s => modeOf(s) !== 'homework');
+  $('sessionList').replaceChildren(...other.map(row));
+  $('homeworkList').replaceChildren(...hw.map(row));
+  if (!hw.length) $('homeworkList').append(el('p', 'panel', Object.keys(tasks).length ? 'Nu ai nicio temă. Apasă „Temă nouă”.'
+    : 'Nu există probleme pentru teme. Intră la Setări și importă din nou fișierul intrebari.json.'));
+  if (!other.length) $('sessionList').append(el('p', 'panel', Object.keys(lessons).length ? 'Nu ai nicio sesiune. Apasă „Sesiune nouă”.'
     : 'Nu există întrebări. Intră la Setări și importă fișierul intrebari.json.'));
 }
 
@@ -94,21 +102,29 @@ const form = $('sessionForm'), F = form.elements;
 const DEFAULTS = { test: { mode: 'test', code: '', title: 'Test SQL: baze de date', count: 30, minutes: 30, attempts: 1, activeMinutes: 60, maxExits: 3, shuffleQ: true, shuffleO: true, balance: true,
   lock: true, showScore: true, showAnswers: false },
   practice: { mode: 'practice', code: '', title: 'Exersare SQL', count: 20, minutes: 0, attempts: 0, activeMinutes: 7 * 1440, maxExits: 0, shuffleQ: true, shuffleO: true, balance: true,
-    lock: false, showScore: true, showAnswers: true } };
+    lock: false, showScore: true, showAnswers: true },
+  homework: { mode: 'homework', code: '', title: 'Temă SQL', count: 5, minutes: 60, attempts: 3, activeMinutes: 0, maxExits: 3, shuffleQ: true, shuffleO: true, balance: true,
+    lock: true, showScore: true, showAnswers: false } };
+const poolOf = () => F.mode.value === 'homework' ? tasks : lessons;
+const localTime = t => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 let editId = null;
 const checked = () => [...$('lessonBoxes').querySelectorAll('input:checked')].map(i => i.value);
 function poolInfo() {
-  const n = checked().reduce((s, l) => s + (lessons[l] || 0), 0);
-  $('poolInfo').textContent = `${n} întrebări în lecțiile alese. Fiecare elev primește ${F.count.value || 0}, alese la întâmplare.`;
+  const n = checked().reduce((s, l) => s + (poolOf()[l] || 0), 0);
+  $('poolInfo').textContent = `${n} ${F.mode.value === 'homework' ? 'probleme' : 'întrebări'} în lecțiile alese. Fiecare elev primește ${F.count.value || 0}, alese la întâmplare.`;
 }
 // Codul se genereaza singur, fara litere si cifre care se confunda (0/O, 1/I/L).
 const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(6)), n => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n % 31]).join('');
 $('genCode').onclick = () => { F.code.value = newCode(); };
 function modeUI() {
-  const p = F.mode.value === 'practice';
-  form.querySelectorAll('[data-test]').forEach(x => { x.hidden = p; });
-  F.minutes.min = p ? 0 : 1;
-  $('minNote').textContent = p ? '0 = fără limită de timp' : 'Același ceas pentru toată clasa, de la Start.';
+  const m = F.mode.value, p = m === 'practice', h = m === 'homework';
+  form.querySelectorAll('[data-only]').forEach(x => { x.hidden = !x.dataset.only.split(' ').includes(m); });
+  $('modes').hidden = h;
+  F.opensAt.required = F.endsAt.required = h;
+  $('countLabel').textContent = h ? 'Probleme pentru un elev' : 'Întrebări pentru un elev';
+  $('lessonsLabel').textContent = h ? 'Probleme din' : 'Lecții incluse';
+  F.minutes.min = m === 'test' ? 1 : 0;
+  $('minNote').textContent = p ? '0 = fără limită de timp' : h ? 'Pentru o încercare. 0 = până la sfârșitul temei.' : 'Același ceas pentru toată clasa, de la Start.';
   $('activeNote').textContent = p ? 'În această perioadă elevii pot intra și repeta testul.' : 'În această perioadă elevii pot intra. Cine întârzie are doar timpul rămas.';
 }
 function fill(d) {
@@ -119,22 +135,28 @@ function fill(d) {
   const m = d.activeMinutes, u = m && m % 1440 === 0 ? 1440 : m && m % 60 === 0 ? 60 : 1;
   F.activeUnit.value = u;
   F.activeValue.value = m / u;
+  if (modeOf(d) === 'homework') {
+    const end = new Date(Date.now() + 7 * 86400000).setHours(23, 59, 0, 0);
+    F.opensAt.value = localTime(d.startedAt || Date.now());
+    F.endsAt.value = localTime(d.closesAt || end);
+  }
   modeUI();
 }
 // La o sesiune noua, felul ales aduce setarile lui; codul scris ramane.
 form.querySelectorAll('[name=mode]').forEach(x => { x.onchange = () => { if (editId) modeUI(); else fill({ ...DEFAULTS[F.mode.value], code: F.code.value }); poolInfo(); }; });
-function sessionForm(s) {
+function sessionForm(s, mode = 'test') {
   editId = s?.id || null;
-  fill(s || { ...DEFAULTS.test, code: newCode() });
+  fill(s || { ...DEFAULTS[mode], code: newCode() });
   F.roster.value = (s || sessions[0])?.roster?.join('\n') || '';
-  $('lessonBoxes').replaceChildren(...Object.keys(lessons).sort(byName).map(l => {
+  $('lessonBoxes').replaceChildren(...Object.keys(poolOf()).sort(byName).map(l => {
     const lab = el('label', 'check'), i = el('input');
     i.type = 'checkbox'; i.value = l; i.checked = !s || s.lessons.includes(l);
-    lab.append(i, `${l} (${lessons[l]})`);
+    lab.append(i, `${l} (${poolOf()[l]})`);
     return lab;
   }));
-  $('sfTitle').textContent = s ? 'Setările sesiunii' : 'Sesiune nouă';
-  $('sfSave').textContent = s ? 'Salvează' : 'Creează sesiunea';
+  const hw = F.mode.value === 'homework';
+  $('sfTitle').textContent = hw ? (s ? 'Setările temei' : 'Temă nouă') : s ? 'Setările sesiunii' : 'Sesiune nouă';
+  $('sfSave').textContent = s ? 'Salvează' : hw ? 'Creează tema' : 'Creează sesiunea';
   $('sfError').textContent = '';
   poolInfo();
   $('sessionBox').hidden = false;
@@ -146,16 +168,18 @@ $('allLessons').onclick = () => setAll(true);
 $('noLessons').onclick = () => setAll(false);
 $('sfCancel').onclick = () => { $('sessionBox').hidden = true; };
 $('newSession').onclick = () => sessionForm();
+$('newHomework').onclick = () => sessionForm(null, 'homework');
 form.onsubmit = async e => {
   e.preventDefault();
   const data = { lessons: checked(), activeMinutes: F.activeValue.value * F.activeUnit.value, roster: F.roster.value.split('\n'), mode: F.mode.value, code: F.code.value };
   ['title', 'count', 'minutes', 'attempts', 'maxExits'].forEach(k => { data[k] = F[k].value; });
   ['shuffleQ', 'shuffleO', 'balance', 'lock', 'showScore', 'showAnswers'].forEach(k => { data[k] = F[k].checked; });
+  if (data.mode === 'homework') { data.opensAt = new Date(F.opensAt.value).getTime(); data.endsAt = new Date(F.endsAt.value).getTime(); }
   $('sfSave').disabled = true;
   try {
     const r = await call(editId ? 'updateSession' : 'createSession', { id: editId, data });
     $('sessionBox').hidden = true;
-    msg(editId ? 'Setările sunt salvate.' : 'Sesiunea este gata. Trimite linkul, apoi apasă Start.');
+    msg(editId ? 'Setările sunt salvate.' : data.mode === 'homework' ? 'Tema este gata. Trimite linkul. Se deschide singură la data aleasă.' : 'Sesiunea este gata. Trimite linkul, apoi apasă Start.');
     await openSession(r.session);
   } catch (err) { $('sfError').textContent = err.message; }
   finally { $('sfSave').disabled = false; }
@@ -163,8 +187,8 @@ form.onsubmit = async e => {
 
 /* ---------- O sesiune ---------- */
 async function openSession(s) {
-  tab('session');
   current = s;
+  tab('session');
   attempts = [];
   drawSession();
   drawPupils();
@@ -187,33 +211,33 @@ async function monitor() {
 }
 async function command(action, data = {}) { await call(action, { id: current.id, ...data }); await monitor(); }
 function drawSession() {
-  const s = current, link = new URL('./?s=' + s.code, location.href).href, local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const s = current, hw = modeOf(s) === 'homework', link = new URL('./?s=' + s.code, location.href).href, local = ['localhost', '127.0.0.1'].includes(location.hostname);
   $('sTitle').textContent = `${s.title} (${MODE[modeOf(s)].toLowerCase()})`;
-  $('sStatus').textContent = STATUS[s.now];
+  $('sStatus').textContent = status(s);
   $('sStatus').className = 'badge ' + s.now;
-  $('sTime').textContent = s.now === 'activa' ? s.closesAt ? `codul este activ până la ${when(s.closesAt)}` : 'activă până o oprești' : '';
+  $('sTime').textContent = hw ? `${when(s.startedAt)} – ${when(s.closesAt)}` : s.now === 'activa' ? s.closesAt ? `codul este activ până la ${when(s.closesAt)}` : 'activă până o oprești' : '';
   $('sCode').textContent = s.code;
   $('sPin').textContent = s.pin;
   $('sLink').value = link;
   $('linkNote').textContent = local ? 'Ai deschis panoul prin localhost, deci linkul merge doar pe acest calculator. Pentru elevi, deschide panoul la adresa din fereastra neagră.' : '';
-  $('sInfo').textContent = [`${s.count} întrebări din ${s.lessons.length} lecții`, minutesText(s.minutes), s.attempts ? `încercări: ${s.attempts}` : 'încercări nelimitate',
-    `cod activ după Start: ${s.activeMinutes ? span(s.activeMinutes) : 'până îl oprești'}`, s.lock ? 'cu blocare la ieșire' : 'fără blocare',
+  $('sInfo').textContent = [hw ? `${s.count} probleme pentru un elev` : `${s.count} întrebări din ${s.lessons.length} lecții`, minutesText(s.minutes), s.attempts ? `încercări: ${s.attempts}` : 'încercări nelimitate',
+    hw ? '' : `cod activ după Start: ${s.activeMinutes ? span(s.activeMinutes) : 'până îl oprești'}`, s.lock ? 'cu blocare la ieșire' : 'fără blocare',
     s.roster.length ? `${s.roster.length} elevi pe listă` : ''].filter(Boolean).join(' · ');
   const b = [];
-  if (s.now === 'asteptare') b.push(button('Start', () => command('start'), 'primary'));
+  if (s.now === 'asteptare') b.push(button(hw ? 'Deschide acum' : 'Start', () => command('start'), 'primary'));
   if (s.now === 'activa') {
-    if (s.closesAt) b.push(button('+15 minute', () => command('extend', { minutes: 15 })));
-    b.push(button('Oprește codul', async () => { if (confirm('Nu mai poate începe nimeni. Cine lucrează își termină testul. Continui?')) await command('stopEntry'); }));
+    if (s.closesAt) b.push(hw ? button('+1 zi', () => command('extend', { minutes: 1440 })) : button('+15 minute', () => command('extend', { minutes: 15 })));
+    if (!hw) b.push(button('Oprește codul', async () => { if (confirm('Nu mai poate începe nimeni. Cine lucrează își termină testul. Continui?')) await command('stopEntry'); }));
   }
-  if (s.now === 'expirata' || s.now === 'inchisa') b.push(button('Pornește din nou', () => command('start'), 'primary'));
-  if (s.now === 'activa' || s.now === 'expirata') b.push(button('Încheie pentru toți', async () => {
-    if (confirm('Testul se încheie acum pentru toți elevii, cu răspunsurile salvate până în acest moment. Continui?')) await command('close');
+  if (hw ? s.now === 'inchisa' : s.now === 'expirata' || s.now === 'inchisa') b.push(button(hw ? 'Deschide din nou' : 'Pornește din nou', () => command('start'), 'primary'));
+  if (s.now === 'activa' || s.now === 'expirata' && !hw) b.push(button('Încheie pentru toți', async () => {
+    if (confirm(`${hw ? 'Tema' : 'Testul'} se încheie acum pentru toți elevii, cu răspunsurile salvate până în acest moment. Continui?`)) await command('close');
   }));
   b.push(button('Setări', () => sessionForm(current)));
   b.push(button('Șterge', async () => {
-    if (!confirm(`Ștergi sesiunea „${s.title}” și toate încercările elevilor din ea? Nu se poate anula.`)) return;
+    if (!confirm(`Ștergi ${hw ? 'tema' : 'sesiunea'} „${s.title}” și toate încercările elevilor din ea? Nu se poate anula.`)) return;
     await call('deleteSession', { id: s.id });
-    tab('sessions');
+    tab(home());
     await refresh();
   }));
   $('sActions').replaceChildren(...b);
@@ -237,7 +261,7 @@ function drawPupils() {
     if (a.state !== 'asteapta') acts.append(button('Răspunsuri', () => detail(a)));
     if (a.state === 'lucru') acts.append(button('Încheie', async () => { if (confirm(`Închei testul pentru ${a.name}?`)) await command('finishPupil', { attempt: a.id }); }));
     if (a.state === 'gata' && current.attempts) acts.append(button('+1 încercare', async () => {
-      await command('extraAttempt', { attempt: a.id }); msg(`${a.name} mai poate da testul o dată.`);
+      await command('extraAttempt', { attempt: a.id }); msg(`${a.name} mai poate încerca o dată.`);
     }));
     acts.append(button('Șterge', async () => {
       if (confirm(`Ștergi încercarea ${a.nr} a elevului ${a.name}? Răspunsurile se pierd.`)) await command('deleteAttempt', { attempt: a.id });
@@ -251,12 +275,12 @@ async function detail(a) {
   const r = await call('detail', { attempt: a.id });
   $('dTitle').textContent = `${a.name}, încercarea ${a.nr}`;
   // Profesorul poate da sau lua punctul la raspunsurile scrise, dupa ce elevul a terminat.
-  const mark = (i, full, b) => act(async () => { await call('setMark', { attempt: a.id, i, full }); await detail(a); msg('Nota este corectată.'); monitor(); })({ currentTarget: b });
+  const mark = (i, full, b, j) => act(async () => { await call('setMark', { attempt: a.id, i, full, j }); await detail(a); msg('Nota este corectată.'); monitor(); })({ currentTarget: b });
   $('dBody').replaceChildren(...reviewList(r.review, r.state === 'gata' ? mark : null));
   $('detail').hidden = false;
 }
 $('dClose').onclick = () => { $('detail').hidden = true; };
-$('back').onclick = act(async () => { tab('sessions'); await refresh(); });
+$('back').onclick = act(async () => { tab(home()); await refresh(); });
 $('copyLink').onclick = async () => {
   $('sLink').select();
   try { await navigator.clipboard.writeText($('sLink').value); } catch { document.execCommand('copy'); } // fara https nu exista clipboard
@@ -327,16 +351,46 @@ function optionRow(o = { text: '' }) {
   d.append(c, t, x);
   return d;
 }
+// Un subpunct: felul, textul si raspunsul corect.
+const STEP = { sql: ['Comandă SQL', 'Comanda corectă. Orice altă formă cu același rezultat primește punctul.'], text: ['Răspuns scris', 'Răspunsurile acceptate, câte unul pe rând.'],
+  single: ['Alege varianta', 'Variantele, câte una pe rând. Pune * în fața celei corecte.'] };
+function stepRow(s = { kind: 'sql', prompt: '', accepted: [] }) {
+  const d = el('div', 'step'), k = el('select'), p = el('textarea'), a = el('textarea', 'mono'), h = el('small'), x = el('button', '', 'Scoate subîntrebarea');
+  k.append(...Object.entries(STEP).map(([v, t]) => new Option(t[0], v)));
+  k.value = s.kind; k.setAttribute('aria-label', 'Felul subîntrebării'); k.dataset.f = 'kind';
+  p.value = s.prompt; p.rows = 2; p.placeholder = 'Textul subîntrebării'; p.setAttribute('aria-label', p.placeholder); p.dataset.f = 'prompt';
+  a.value = s.kind === 'single' ? s.options.map(o => (o.correct ? '*' : '') + o.text).join('\n') : s.accepted.join('\n'); a.rows = 3; a.setAttribute('aria-label', 'Răspunsul corect'); a.dataset.f = 'answer';
+  k.onchange = () => { h.textContent = STEP[k.value][1]; };
+  k.onchange();
+  x.type = 'button'; x.onclick = () => d.remove();
+  d.append(k, p, a, h, x);
+  return d;
+}
+function readSteps() {
+  return [...$('eSteps').children].map((d, i) => {
+    const f = n => d.querySelector(`[data-f=${n}]`).value.trim(), kind = f('kind'), prompt = f('prompt'), lines = f('answer').split('\n').map(s => s.trim()).filter(Boolean), no = t => { throw new Error(`Subîntrebarea ${letter(i)} ${t}`); };
+    if (!prompt) no('nu are text.');
+    if (!lines.length) no('nu are răspuns corect.');
+    if (kind === 'sql') return { kind, prompt, accepted: [f('answer')] };
+    if (kind === 'text') return { kind, prompt, accepted: lines };
+    const options = lines.map(l => l[0] === '*' ? { text: l.slice(1).trim(), correct: true } : { text: l });
+    if (options.length < 2 || options.filter(o => o.correct).length !== 1) no('are nevoie de cel puțin două variante și o singură steluță.');
+    return { kind, prompt, options };
+  });
+}
+$('addStep').onclick = () => $('eSteps').append(stepRow());
 function typeUI() {
   const t = $('eType').value, opts = t === 'single' || t === 'multi';
   $('forDrag').hidden = t !== 'drag';
   $('forCat').hidden = t !== 'categorize';
   $('forOptions').hidden = !opts;
-  $('forLines').hidden = opts;
-  $('tablesHelp').textContent = t === 'sql' ? 'Primul rând este numele tabelului, al doilea are coloanele, apoi datele, separate prin |. Un rând gol începe alt tabel.'
+  $('forLines').hidden = opts || t === 'task';
+  $('forSteps').hidden = t !== 'task';
+  $('forCode').hidden = $('forPoints').hidden = t === 'task';
+  $('tablesHelp').textContent = t === 'sql' || t === 'task' ? (t === 'task' ? 'Opțional, dacă elevul pornește de la tabele gata făcute. ' : '') + 'Primul rând este numele tabelului, al doilea are coloanele, apoi datele, separate prin |. Un rând gol începe alt tabel.'
     : 'Opțional. Coloane separate prin |, primul rând este antetul. Un rând gol începe alt tabel.';
-  $('eTables').placeholder = t === 'sql' ? 'Pupils\nID | Name | Grade\n1 | Ana | 9\n2 | Dan | 7' : 'Type | Color\nSedan | Red';
-  if (!opts) [$('linesLabel').textContent, $('linesHelp').textContent] = LINES[t];
+  $('eTables').placeholder = t === 'sql' || t === 'task' ? 'Pupils\nID | Name | Grade\n1 | Ana | 9\n2 | Dan | 7' : 'Type | Color\nSedan | Red';
+  if (LINES[t]) [$('linesLabel').textContent, $('linesHelp').textContent] = LINES[t];
 }
 function imgUI() { $('imgState').textContent = image ? 'Imagine adăugată.' : 'Opțional.'; $('imgDel').hidden = !image; }
 function edit(q) {
@@ -348,6 +402,7 @@ function edit(q) {
   $('eTemplate').value = q.template || '';
   $('eGroups').value = (q.groups || ['Yes', 'No']).join(', ');
   $('eOptions').replaceChildren(...(q.options || [{ text: '' }, { text: '' }]).map(optionRow));
+  $('eSteps').replaceChildren(...(q.steps || [undefined]).map(s => stepRow(s)));
   $('eLines').value = (q.type === 'drag' ? q.extra || [] : q.type === 'categorize' ? q.items.map(i => `${i.group} | ${i.text}`) : q.accepted || []).join('\n');
   $('eCode').value = q.code || '';
   $('eTables').value = q.tables || '';
@@ -383,6 +438,10 @@ function build() {
       return { group, text: l.slice(k + 1).trim() };
     });
     if (!q.items.length) throw new Error('Scrie cel puțin o afirmație.');
+  } else if (type === 'task') {
+    q.steps = readSteps();
+    if (!q.steps.length) throw new Error('Adaugă cel puțin o subîntrebare.');
+    q.points = q.steps.length;
   } else if (type === 'sql') {
     q.accepted = [$('eLines').value.trim()];
     if (!q.accepted[0]) throw new Error('Scrie interogarea corectă.');
@@ -391,7 +450,7 @@ function build() {
     q.accepted = lines;
     if (!lines.length) throw new Error('Scrie cel puțin un răspuns acceptat.');
   }
-  if ($('eCode').value.trim()) q.code = $('eCode').value.trimEnd();
+  if (type !== 'task' && $('eCode').value.trim()) q.code = $('eCode').value.trimEnd();
   if ($('eTables').value.trim()) q.tables = $('eTables').value.replace(/^\n+|\s+$/g, '');
   if (image) q.image = image;
   return q;

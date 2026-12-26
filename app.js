@@ -11,6 +11,9 @@ const forget = () => { st = null; try { localStorage.removeItem(STORE); } catch 
 const show = id => ['start', 'lobby', 'exam', 'result'].forEach(s => { $(s).hidden = s !== id; });
 const running = () => !!questions && !done;
 const practice = () => info?.mode === 'practice';
+const homework = () => info?.mode === 'homework';
+const repeats = m => m === 'practice' || m === 'homework';
+const day = t => new Date(t).toLocaleString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const minutesText = m => m ? `${m} minute` : 'fără limită de timp';
 const who = () => [st.name, st.klass].filter(Boolean).join(', ');
 
@@ -38,7 +41,8 @@ async function showInfo() {
     const i = await api('info', { code: $('code').value });
     $('startTitle').textContent = document.title = i.title;
     $('startInfo').hidden = false;
-    $('startInfo').textContent = `${i.mode === 'practice' ? 'Exersare: ' : ''}${i.count} întrebări, ${minutesText(i.minutes)}. ` + (i.status === 'inchisa' || i.status === 'expirata'
+    $('startInfo').textContent = `${i.mode === 'practice' ? 'Exersare: ' : ''}${i.count} ${i.mode === 'homework' ? 'probleme' : 'întrebări'}, ${minutesText(i.minutes)}. `
+      + (i.mode === 'homework' ? `Deschisă de ${day(i.opensAt)} până ${day(i.endsAt)}. ` : '') + (i.status === 'inchisa' || i.status === 'expirata'
       ? 'Codul nu mai este activ.' : i.attempts ? `Încercări: ${i.attempts}.` : 'Încercări nelimitate.');
   } catch (e) { $('startError').textContent = e.message; }
 }
@@ -68,27 +72,35 @@ async function openLobby() {
   $('lobbyTitle').textContent = document.title = info.title;
   $('lobbyWho').textContent = who() + (st.nr > 1 ? `, încercarea ${st.nr}` : '');
   $('leaveBtn').hidden = st.phase === 'lucru';
-  const rules = [info.minutes ? `Ai ${info.minutes} minute pentru ${info.count} întrebări. Răspunsurile se salvează singure.`
-    : `Ai ${info.count} întrebări, fără limită de timp. Răspunsurile se salvează singure.`];
+  const what = homework() ? 'probleme cu subîntrebări' : 'întrebări';
+  const rules = [info.minutes ? `Ai ${info.minutes} minute pentru ${info.count} ${what}. Răspunsurile se salvează singure.`
+    : `Ai ${info.count} ${what}, fără limită de timp. Răspunsurile se salvează singure.`];
   if (practice()) rules.push('Poți ieși din pagină și continua mai târziu, cu același nume și același cod.', 'Poți face testul de câte ori vrei. De fiecare dată primești alte întrebări.');
-  else if (st.nr === 1) rules.push('Testul începe la toți în același timp, când profesorul apasă Start.');
-  if (info.lock) rules.push('Testul se deschide pe tot ecranul. Dacă ieși din pagină, se blochează și doar profesorul îl poate debloca.', 'Timpul curge și cât testul este blocat.');
+  else if (homework()) {
+    rules.push(`Tema este deschisă de ${day(info.opensAt)} până ${day(info.endsAt)}. La sfârșit se încheie singură.`,
+      info.attempts ? `Poți face tema de cel mult ${info.attempts} ori.` : 'Poți face tema de câte ori vrei.', 'Când scrii o comandă SQL, rezultatul apare imediat sub ea.');
+  } else if (st.nr === 1) rules.push('Testul începe la toți în același timp, când profesorul apasă Start.');
+  if (!practice()) rules.push('Numele tău apare peste întrebări, deci se vede cine a făcut o poză.');
+  if (info.lock && homework()) rules.push('Pagina se deschide pe tot ecranul. Dacă ieși, se blochează. Atunci o deblochează profesorul sau închei încercarea și începi alta.');
+  else if (info.lock) rules.push('Testul se deschide pe tot ecranul. Dacă ieși din pagină, se blochează și doar profesorul îl poate debloca.', 'Timpul curge și cât testul este blocat.');
   if (info.lock && info.maxExits) rules.push(`La ieșirea ${info.maxExits} testul se încheie singur.`);
   $('lobbyRules').replaceChildren(...rules.map(t => el('li', '', t)));
   lobbyState();
 }
 function lobbyState() {
   clearTimeout(pollTimer);
-  const s = info.status, again = st.phase === 'lucru', left = startsAt - Date.now(), test = !practice(), open = s === 'activa';
+  const s = info.status, again = st.phase === 'lucru', left = startsAt - Date.now(), test = !practice() && !homework(), open = s === 'activa';
   const soon = open && left > 0; // numaratoarea de dupa Start
   $('beginBtn').disabled = !again && (ready || !(open || test && s === 'asteptare'));
-  $('beginBtn').textContent = again ? 'Continuă testul' : ready ? 'Ești gata' : test && (soon || !open) ? 'Sunt gata' : 'Începe testul';
+  $('beginBtn').textContent = again ? (homework() ? 'Continuă tema' : 'Continuă testul') : ready ? 'Ești gata' : test && (soon || !open) ? 'Sunt gata' : homework() ? 'Începe tema' : 'Începe testul';
   $('lobbyState').textContent = again ? 'Ai un test început.' + (info.minutes ? ' Timpul curge.' : '')
+    : homework() && !open && s === 'asteptare' ? `Ești înscris. Tema se deschide ${day(info.opensAt)}.`
     : soon ? `Testul începe în ${Math.ceil(left / 1000)} secunde.` + (ready ? '' : ' Apasă „Sunt gata”.')
     : s === 'asteptare' ? (!test ? 'Ești înscris. Așteaptă ca profesorul să pornească sesiunea.'
       : ready ? 'Ești gata. Testul începe singur când profesorul apasă Start. Rămâi pe această pagină.' : 'Ești înscris. Apasă „Sunt gata” și așteaptă profesorul.')
     : open ? (ready ? 'Testul începe…' : 'Poți începe.') : 'Codul nu mai este activ. Cheamă profesorul.';
   if (again || !(s === 'asteptare' || open)) return;
+  if (homework() && !open) { pollTimer = setTimeout(async () => { try { setInfo(await api('info', { id: st.sid, code: st.code }, 1)); } catch { /* se reincearca */ } if (!$('lobby').hidden) lobbyState(); }, Math.min(Math.max(left, 0) + 500 + Math.random() * 3000, 60000)); return; }
   if (soon) { pollTimer = setTimeout(lobbyState, 250); return; }
   if (open && ready) { pollTimer = setTimeout(begin, Math.random() * 1500); return; } // nu intreaba toti in aceeasi secunda
   pollTimer = setTimeout(async () => {
@@ -134,6 +146,8 @@ async function begin() {
     show('exam');
     $('who').textContent = who();
     $('timer').hidden = endsAt === Infinity;
+    watermark();
+    $('finishBtn').textContent = homework() ? 'Încheie tema' : 'Încheie testul';
     render();
     tick = setInterval(onTick, 500);
     onTick();
@@ -146,6 +160,13 @@ async function begin() {
     else lobbyState();
     if (e.code !== 'asteapta' && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
+}
+
+// Numele elevului peste intrebari: o poza facuta cu alt telefon arata de la cine vine.
+function watermark() {
+  const text = `${who()} · ${new Date().toLocaleDateString('ro-RO')}`.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`), w = Math.max(300, text.length * 10 + 70);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="170"><text x="16" y="125" transform="rotate(-16 16 125)" font-family="Segoe UI,Arial,sans-serif" font-size="17" fill="#17242e" fill-opacity=".13">${text}</text></svg>`;
+  $('mark').style.backgroundImage = practice() ? 'none' : `url("data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}")`;
 }
 
 /* ---------- Salvarea ---------- */
@@ -216,12 +237,13 @@ function showLock() {
   $('exam').inert = true;
   $('question').hidden = true;
   const m = info.maxExits;
-  $('lockText').textContent = `Ai părăsit pagina testului (ieșirea ${st.exits}${m ? ` din ${m}` : ''}). Ridică mâna și cheamă profesorul.`
-    + (m ? ` La ieșirea ${m} testul se încheie singur.` : '');
+  $('lockText').textContent = `Ai părăsit pagina testului (ieșirea ${st.exits}${m ? ` din ${m}` : ''}). ${homework() ? 'Scrie-i profesorului sau închei încercarea.' : 'Ridică mâna și cheamă profesorul.'}`
+    + (m ? ` La ieșirea ${m} ${homework() ? 'încercarea' : 'testul'} se încheie singur${homework() ? 'ă' : ''}.` : '');
   $('lockError').textContent = '';
   $('unlock').value = '';
   $('pinLabel').hidden = false;
   $('lockBtn').textContent = 'Deblochează';
+  $('lockEnd').hidden = !homework(); // acasa profesorul nu este langa elev
   $('lock').hidden = false;
 }
 // Profesorul a deblocat din panou; elevul trebuie sa apese, ca browserul sa permita ecranul complet.
@@ -229,10 +251,11 @@ function unlocked() {
   st.locked = false;
   save();
   $('lockText').textContent = 'Profesorul a deblocat testul.';
-  $('pinLabel').hidden = true;
+  $('pinLabel').hidden = $('lockEnd').hidden = true;
   $('lockBtn').textContent = 'Revin la test';
   $('lockError').textContent = '';
 }
+$('lockEnd').onclick = () => { if (confirm('Încercarea se încheie cu răspunsurile de până acum. Continui?')) finish(); };
 $('lockForm').onsubmit = async e => {
   e.preventDefault();
   $('lockError').textContent = '';
@@ -276,7 +299,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- Intrebarea curenta ---------- */
 const HINT = {
-  single: 'Alege un singur răspuns.', multi: 'Alege toate răspunsurile corecte.', text: 'Scrie răspunsul.', sql: 'Scrie interogarea SQL.',
+  single: 'Alege un singur răspuns.', multi: 'Alege toate răspunsurile corecte.', text: 'Scrie răspunsul.', sql: 'Scrie interogarea SQL.', task: 'Rezolvă toate subpunctele. Fiecare comandă lucrează pe tabelele de mai sus.',
   categorize: 'Alege grupa potrivită pentru fiecare rând.',
   drag: 'Trage fiecare răspuns în locul potrivit sau apasă pe răspuns, apoi pe loc. Un răspuns poate fi folosit de mai multe ori.'
 };
@@ -284,6 +307,7 @@ function answered(v, a) {
   if (a == null) return false;
   if (v.type === 'single') return true;
   if (v.type === 'multi') return a.length > 0;
+  if (v.type === 'task') return v.steps.every((_, i) => a[i] != null && String(a[i]).trim() !== '');
   if (v.type === 'text' || v.type === 'sql') return a.trim() !== '';
   const n = v.type === 'categorize' ? v.items.length : v.parts.filter(p => p == null).length;
   return Array.from({ length: n }).every((_, i) => a[i] != null);
@@ -291,8 +315,8 @@ function answered(v, a) {
 function setAnswer(a) { st.answers[st.cur] = a; changed(); renderGrid(); }
 function render() {
   const v = questions[st.cur], box = $('question');
-  box.replaceChildren(el('p', 'qnum', `Întrebarea ${st.cur + 1} din ${questions.length}`), ...questionHead(v), el('p', 'hint', HINT[v.type]));
-  ({ single: choice, multi: choice, categorize, drag, text: textInput, sql: sqlInput })[v.type](box, v);
+  box.replaceChildren(el('p', 'qnum', `${v.type === 'task' ? 'Problema' : 'Întrebarea'} ${st.cur + 1} din ${questions.length}`), ...questionHead(v), el('p', 'hint', HINT[v.type]));
+  ({ single: choice, multi: choice, categorize, drag, text: textInput, sql: sqlInput, task: taskInput })[v.type](box, v);
   box.scrollTop = 0;
   $('prevBtn').disabled = st.cur === 0;
   $('nextBtn').disabled = st.cur === questions.length - 1;
@@ -406,16 +430,93 @@ function textInput(box) {
   i.oninput = () => setAnswer(i.value);
   box.append(i);
 }
-function sqlInput(box) {
+function sqlInput(box) { box.append(sqlArea(st.answers[st.cur], setAnswer)); }
+function sqlArea(value, onInput) {
   const t = el('textarea', 'sql');
   t.rows = 6;
   t.maxLength = 3000;
-  t.value = st.answers[st.cur] || '';
+  t.value = value || '';
   t.setAttribute('aria-label', 'Interogarea ta');
   t.spellcheck = false;
   ['autocomplete', 'autocorrect', 'autocapitalize'].forEach(k => t.setAttribute(k, 'off'));
-  t.oninput = () => setAnswer(t.value);
-  box.append(t);
+  t.oninput = () => onInput(t.value);
+  return t;
+}
+
+/* ---------- Problema cu subintrebari: elevul vede imediat ce face comanda lui ---------- */
+function taskInput(box, v) {
+  const views = [], set = (i, x) => setAnswer({ ...st.answers[st.cur], [i]: x });
+  let timer;
+  v.steps.forEach((s, i) => {
+    const d = el('div', 'step'), a = st.answers[st.cur]?.[i];
+    d.append(el('p', 'step-q', `${letter(i)} ${s.prompt}`));
+    if (s.kind === 'single') {
+      const btns = s.options.map((t, k) => {
+        const b = el('button', 'opt');
+        b.append(el('span', '', t));
+        b.onclick = () => { set(i, k); paint(); };
+        d.append(b);
+        return b;
+      });
+      const paint = () => btns.forEach((b, k) => { const on = st.answers[st.cur]?.[i] === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      paint();
+    } else if (s.kind === 'text') {
+      const f = el('input');
+      f.style.maxWidth = '420px'; f.maxLength = 200; f.value = a || ''; f.spellcheck = false;
+      f.setAttribute('aria-label', `Răspunsul la ${letter(i)}`);
+      f.oninput = () => set(i, f.value);
+      d.append(f);
+    } else {
+      const t = sqlArea(a, x => { set(i, x); clearTimeout(timer); timer = setTimeout(simulate, 200); });
+      t.rows = 4;
+      t.setAttribute('aria-label', `Comanda la ${letter(i)}`);
+      views[i] = el('div', 'sim');
+      d.append(t, views[i]);
+    }
+    box.append(d);
+  });
+  function simulate() {
+    if (!views.length || !box.contains(views.find(Boolean))) return;
+    let db;
+    try { db = sqlStart(v.tables); } catch { return; }
+    v.steps.forEach((s, i) => { if (s.kind === 'sql') db = simStep(views[i], st.answers[st.cur]?.[i], db); });
+  }
+  simulate();
+}
+function simStep(box, text, db) {
+  if (!text?.trim()) { box.replaceChildren(el('p', 'soft', 'Rezultatul apare aici în timp ce scrii.')); return db; }
+  let out;
+  try { out = sqlExec(text, db); } catch { out = { db, steps: [], error: 'Comanda nu poate fi rulată.' }; }
+  let draft = null;
+  // CREATE TABLE neterminat: arata coloanele scrise pana acum.
+  if (out.error && /create\s+table/i.test(text)) for (const t of [text + ')', text.slice(0, text.lastIndexOf(',')) + ')']) {
+    try { const r = sqlExec(t, db); if (!r.error && r.steps.at(-1)?.kind === 'create') { draft = r; break; } } catch { /* inca nu se poate */ }
+  }
+  const nodes = [], shown = draft || out, touched = [...new Set(shown.steps.map(s => s.table).filter(Boolean))];
+  if (out.error) nodes.push(el('p', 'sim-note', (draft ? 'Neterminat: ' : '') + out.error));
+  shown.steps.forEach(s => {
+    if (s.res) nodes.push(simTable('Rezultat', s.res.cols.map(c => /^c\d+$/.test(c) ? '(fără nume)' : c), s.res.rows));
+    if (s.dropped) nodes.push(el('p', 'soft', `Tabelul ${s.dropped} a fost șters.`));
+  });
+  touched.forEach(n => { const t = shown.db.find(x => x.name === n); if (t) nodes.push(simTable(t.name, t.cols, t.rows, t.def)); });
+  box.replaceChildren(...nodes);
+  return out.db;
+}
+function simTable(name, cols, rows, def) {
+  const wrap = el('div', 'scroll'), t = el('table'), head = el('tr'), low = s => s.toLowerCase(), has = (u, c) => u?.c.some(x => low(x) === low(c));
+  t.append(el('caption', '', name));
+  cols.forEach((c, i) => {
+    const th = el('th', '', c), d = def?.cols[i];
+    if (d && !d.loose) {
+      const fk = def.fk.find(f => has(f, c));
+      th.append(el('small', '', [sqlTypeText(d), has(def.pk, c) ? 'PRIMARY KEY' : d.nn && 'NOT NULL', def.uq.some(u => has(u, c)) && 'UNIQUE', d.ident && 'IDENTITY', d.dv && 'DEFAULT', fk && `→ ${fk.t}`].filter(Boolean).join(' · ')));
+    }
+    head.append(th);
+  });
+  t.append(head, ...rows.slice(0, 100).map(r => { const tr = el('tr'); r.forEach(x => tr.append(el('td', x == null ? 'null' : '', x == null ? 'NULL' : typeof x === 'number' ? Math.round(x * 1e4) / 1e4 : x))); return tr; }));
+  wrap.append(t);
+  if (!rows.length) wrap.append(el('p', 'soft', 'Niciun rând.'));
+  return wrap;
 }
 $('prevBtn').onclick = () => go(st.cur - 1);
 $('nextBtn').onclick = () => go(st.cur + 1);
@@ -457,8 +558,8 @@ function showResult(r) {
   $('exam').inert = false;
   show('result');
   document.title = r.title;
-  $('resTitle').textContent = st.mode === 'practice' ? 'Exersare încheiată' : 'Test încheiat';
-  $('againBtn').textContent = st.mode === 'practice' ? 'Mai fac o dată' : 'Înapoi la început';
+  $('resTitle').textContent = { practice: 'Exersare încheiată', homework: 'Temă încheiată' }[st.mode] || 'Test încheiat';
+  $('againBtn').textContent = repeats(st.mode) ? 'Mai fac o dată' : 'Înapoi la început';
   $('againError').textContent = '';
   $('resWho').textContent = [r.name, r.klass].filter(Boolean).join(', ') + (r.nr > 1 ? `, încercarea ${r.nr}` : '');
   $('resScore').textContent = r.percent != null ? `${r.percent}%` : '';
@@ -468,7 +569,7 @@ function showResult(r) {
 }
 $('againBtn').onclick = async () => {
   const { code, name, klass, mode } = st;
-  if (mode !== 'practice') { forget(); location.href = '?s=' + code; return; }
+  if (!repeats(mode)) { forget(); location.href = '?s=' + code; return; }
   $('againBtn').disabled = true;
   try {
     questions = null; done = false; saving = null;

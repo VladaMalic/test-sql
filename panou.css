@@ -56,6 +56,9 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; flex: none;
 .option textarea { margin: 0; }
 .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 2px 16px; }
 .modes .check { align-items: flex-start; }
-.check[hidden], [data-test][hidden] { display: none; }
+.check[hidden], [data-only][hidden] { display: none; }
 #oldServer { padding-bottom: 0; }
 .pair button { white-space: nowrap; margin-top: 4px; }
+#eSteps .step { display: grid; gap: 8px; }
+#eSteps .step button { justify-self: start; }
+#eSteps select { max-width: 260px; }
