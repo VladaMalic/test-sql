@@ -58,3 +58,4 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; flex: none;
 .modes .check { align-items: flex-start; }
 .check[hidden], [data-test][hidden] { display: none; }
 #oldServer { padding-bottom: 0; }
+.pair button { white-space: nowrap; margin-top: 4px; }

@@ -101,6 +101,9 @@ function poolInfo() {
   const n = checked().reduce((s, l) => s + (lessons[l] || 0), 0);
   $('poolInfo').textContent = `${n} întrebări în lecțiile alese. Fiecare elev primește ${F.count.value || 0}, alese la întâmplare.`;
 }
+// Codul se genereaza singur, fara litere si cifre care se confunda (0/O, 1/I/L).
+const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(6)), n => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n % 31]).join('');
+$('genCode').onclick = () => { F.code.value = newCode(); };
 function modeUI() {
   const p = F.mode.value === 'practice';
   form.querySelectorAll('[data-test]').forEach(x => { x.hidden = p; });
@@ -122,7 +125,7 @@ function fill(d) {
 form.querySelectorAll('[name=mode]').forEach(x => { x.onchange = () => { if (editId) modeUI(); else fill({ ...DEFAULTS[F.mode.value], code: F.code.value }); poolInfo(); }; });
 function sessionForm(s) {
   editId = s?.id || null;
-  fill(s || DEFAULTS.test);
+  fill(s || { ...DEFAULTS.test, code: newCode() });
   F.roster.value = (s || sessions[0])?.roster?.join('\n') || '';
   $('lessonBoxes').replaceChildren(...Object.keys(lessons).sort(byName).map(l => {
     const lab = el('label', 'check'), i = el('input');
